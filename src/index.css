@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+/* ── Custom Theme ─────────────────────────────────────────────── */
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+
+  /* Primary — dark navy/slate */
+  --color-primary-50: #eef2ff;
+  --color-primary-100: #d9e2fc;
+  --color-primary-200: #b3c5f9;
+  --color-primary-300: #7a9cf3;
+  --color-primary-400: #4a74e8;
+  --color-primary-500: #2553d4;
+  --color-primary-600: #1a3fa8;
+  --color-primary-700: #152f7a;
+  --color-primary-800: #0f1f52;
+  --color-primary-900: #0b1535;
+  --color-primary-950: #060b1c;
+
+  /* Accent — amber/orange for alerts */
+  --color-accent-50: #fff8eb;
+  --color-accent-100: #feecc7;
+  --color-accent-200: #fdd889;
+  --color-accent-300: #fcc24c;
+  --color-accent-400: #fbad23;
+  --color-accent-500: #f5920a;
+  --color-accent-600: #d96d05;
+  --color-accent-700: #b44b08;
+  --color-accent-800: #923a0d;
+  --color-accent-900: #78300e;
+  --color-accent-950: #451702;
+
+  /* Emergency red */
+  --color-emergency-50: #fef2f2;
+  --color-emergency-100: #fee2e2;
+  --color-emergency-200: #fecaca;
+  --color-emergency-300: #fca5a5;
+  --color-emergency-400: #f87171;
+  --color-emergency-500: #ef4444;
+  --color-emergency-600: #dc2626;
+  --color-emergency-700: #b91c1c;
+  --color-emergency-800: #991b1b;
+  --color-emergency-900: #7f1d1d;
+
+  /* Safe green */
+  --color-safe-50: #ecfdf5;
+  --color-safe-100: #d1fae5;
+  --color-safe-200: #a7f3d0;
+  --color-safe-300: #6ee7b7;
+  --color-safe-400: #34d399;
+  --color-safe-500: #10b981;
+  --color-safe-600: #059669;
+  --color-safe-700: #047857;
+  --color-safe-800: #065f46;
+  --color-safe-900: #064e3b;
+}
+
+/* ── Base Resets ──────────────────────────────────────────────── */
+@layer base {
+  body {
+    @apply bg-primary-950 text-gray-200 font-sans antialiased;
+  }
+
+  #root {
+    @apply min-h-screen flex flex-col;
+  }
+}
