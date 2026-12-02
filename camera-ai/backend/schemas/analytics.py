@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel
 from schemas.camera import (
     BoundingBox,
@@ -10,6 +10,46 @@ from schemas.camera import (
 )
 
 
+class TrackedPersonFrame(BaseModel):
+    track_id: int
+    bbox: BoundingBox
+    center: List[float]
+    prev_center: Optional[List[float]] = None
+    displacement_px: float = 0.0
+    speed_px_per_sec: float = 0.0
+    direction: str = "UNKNOWN"
+
+
+class FrameFlowMetrics(BaseModel):
+    direction_counts: Dict[str, int] = {}
+    dominant_direction: str = "UNKNOWN"
+    opposite_flow_percent: float = 0.0
+    stationary_percent: float = 0.0
+    avg_pixel_speed: float = 0.0
+
+
+class MovementAlert(BaseModel):
+    alert_type: str
+    severity: str
+    zone: str
+    camera_label: str
+    timestamp_seconds: float
+    measured_values: Dict[str, Any] = {}
+    reason: str
+    recommended_action: str
+
+
+class MovementIntelligenceSummary(BaseModel):
+    total_unique_tracks: int = 0
+    dominant_direction: str = "UNKNOWN"
+    opposite_flow_percent: float = 0.0
+    stationary_percent: float = 0.0
+    avg_pixel_speed: float = 0.0
+    direction_distribution: Dict[str, int] = {}
+    risk_reason: str = ""
+    speed_unit_note: str = "Speeds are in pixels/second (px/s), not real-world m/s."
+
+
 class FrameAnalysis(BaseModel):
     frame_index: int
     timestamp_seconds: float
@@ -19,6 +59,8 @@ class FrameAnalysis(BaseModel):
     risk_level: RiskLevel
     grid_counts: List[List[int]]
     detections: List[BoundingBox]
+    tracked_people: List[TrackedPersonFrame] = []
+    flow_metrics: Optional[FrameFlowMetrics] = None
 
 
 class MovementSummary(BaseModel):
@@ -44,6 +86,9 @@ class VideoAnalysisResult(BaseModel):
     frames: List[FrameAnalysis]
     calibration_note: str
     processed_at: str
+    movement_intelligence: Optional[MovementIntelligenceSummary] = None
+    alerts: List[MovementAlert] = []
+    heatmap_summary: Optional[Dict[str, Any]] = None
 
 
 class CameraTypeBreakdown(BaseModel):

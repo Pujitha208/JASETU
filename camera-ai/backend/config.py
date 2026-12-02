@@ -23,8 +23,26 @@ CELL_HIGH_DENSITY_COUNT: int = 5
 CALIBRATION_NOTE = (
     "Prototype thresholds (WARNING >= 15, CRITICAL >= 30 estimated persons/frame; "
     "3x3 grid cell high-density >= 5) are uncalibrated heuristics and require "
-    "camera-angle and lens calibration before production deployment."
+    "camera-angle and lens calibration before production deployment. "
+    "Pixel speeds (px/s) are not real-world metres/second."
 )
+
+# Multi-object tracking & movement intelligence configuration
+TRACKING_CONFIDENCE_THRESHOLD: float = 0.35
+TRACKER_MAX_AGE_FRAMES: int = 3
+TRACKER_IOU_THRESHOLD: float = 0.3
+TRACKING_HISTORY_WINDOW: int = 15
+
+MIN_MOVEMENT_PX_PER_SEC: float = 12.0
+DIRECTION_CONFIDENCE_THRESHOLD: float = 0.35
+
+OPPOSITE_FLOW_WARNING_PERCENT: float = 25.0
+OPPOSITE_FLOW_CRITICAL_PERCENT: float = 40.0
+STATIONARY_WARNING_PERCENT: float = 60.0
+
+ALERT_PERSISTENCE_FRAMES: int = 2
+ALERT_COOLDOWN_SECONDS: float = 15.0
+DEFAULT_DENSITY_GRID_SIZE: int = 3
 
 ALLOWED_ZONES = ("Zone A", "Zone B", "Zone C", "Zone D")
 ALLOWED_CAMERA_TYPES = ("CCTV", "DRONE")

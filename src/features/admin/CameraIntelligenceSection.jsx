@@ -348,6 +348,73 @@ export default function CameraIntelligenceSection({ onCreateIncident }) {
             )}
 
             <p className="text-xs text-slate-500">{analysisResult.calibration_note}</p>
+
+            {/* Advanced Movement Intelligence */}
+            {analysisResult.movement_intelligence && (
+              <div className="border-t border-slate-200 pt-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-semibold text-slate-900">
+                    Advanced Movement Intelligence
+                  </h4>
+                  <span className="text-xs text-slate-500">
+                    {analysisResult.movement_intelligence.speed_unit_note}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  <div className="rounded-lg bg-indigo-50 p-2.5">
+                    <p className="text-[11px] text-indigo-700">Unique Tracks</p>
+                    <p className="text-base font-bold text-indigo-950">
+                      {analysisResult.movement_intelligence.total_unique_tracks}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-indigo-50 p-2.5">
+                    <p className="text-[11px] text-indigo-700">Dominant Flow</p>
+                    <p className="text-base font-bold text-indigo-950">
+                      {analysisResult.movement_intelligence.dominant_direction}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-indigo-50 p-2.5">
+                    <p className="text-[11px] text-indigo-700">Opposite Flow</p>
+                    <p className="text-base font-bold text-indigo-950">
+                      {analysisResult.movement_intelligence.opposite_flow_percent}%
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-indigo-50 p-2.5">
+                    <p className="text-[11px] text-indigo-700">Stationary</p>
+                    <p className="text-base font-bold text-indigo-950">
+                      {analysisResult.movement_intelligence.stationary_percent}%
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-indigo-50 p-2.5">
+                    <p className="text-[11px] text-indigo-700">Avg Pixel Speed</p>
+                    <p className="text-base font-bold text-indigo-950">
+                      {analysisResult.movement_intelligence.avg_pixel_speed} px/s
+                    </p>
+                  </div>
+                </div>
+
+                {analysisResult.alerts?.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-slate-700">Movement & Flow Alerts</p>
+                    {analysisResult.alerts.map((al, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between font-semibold text-amber-950">
+                          <span>{al.alert_type} ({al.severity})</span>
+                          <span>t = {al.timestamp_seconds}s</span>
+                        </div>
+                        <p className="mt-1 text-amber-900">{al.reason}</p>
+                        <p className="mt-0.5 text-amber-800">
+                          Action: {al.recommended_action}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </Card>
 
           {/* 3x3 Zone Density Grid & Timestamp Trend */}

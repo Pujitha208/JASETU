@@ -14,6 +14,10 @@ from schemas.analytics import (
     AggregatedAnalyticsResponse,
     CameraTypeBreakdown,
     FrameAnalysis,
+    FrameFlowMetrics,
+    MovementAlert,
+    MovementIntelligenceSummary,
+    TrackedPersonFrame,
     VideoAnalysisResult,
     ZoneRiskSummary,
 )
@@ -30,7 +34,11 @@ from services.crowd_analyzer import (
     compute_3x3_grid_counts,
     estimate_crowd_movement,
 )
+from services.flow_analyzer import analyze_frame_flow, generate_flow_alerts
+from services.heatmap_generator import summarize_density_heatmap
+from services.movement_analyzer import compute_track_kinematics
 from services.person_detector import PersonDetector
+from services.person_tracker import PersonTracker
 from services.risk_analyzer import aggregate_overall_risk, classify_frame_risk
 from utils.frame_extractor import extract_frames
 
@@ -129,6 +137,10 @@ class VideoProcessorService:
             frame_detections_list = []
             frame_grids = []
             frame_risks = []
+            frame_flows = []
+            frame_timestamps = []
+            tracker = PersonTracker()
+            unique_track_ids = set()
 
             total = len(frames)
             for idx, frame in enumerate(frames):
@@ -138,6 +150,34 @@ class VideoProcessorService:
                 )
                 grid_counts = compute_3x3_grid_counts(detections, frame.width, frame.height)
                 risk = classify_frame_risk(len(detections), grid_counts)
+
+                tracked = tracker.update(detections, frame.frame_index, frame.timestamp_seconds)
+                tracked_people: list[TrackedPersonFrame] = []
+                frame_dirs: list[str] = []
+                frame_speeds: list[float] = []
+
+                for tid, state in tracked:
+                    unique_track_ids.add(tid)
+                    curr_pt = state.history[-1]
+                    prev_center, disp, speed, direction = compute_track_kinematics(state)
+                    frame_dirs.append(direction)
+                    if direction not in ("STATIONARY", "UNKNOWN"):
+                        frame_speeds.append(speed)
+                    tracked_people.append(
+                        TrackedPersonFrame(
+                            track_id=tid,
+                            bbox=curr_pt.bbox,
+                            center=[curr_pt.cx, curr_pt.cy],
+                            prev_center=list(prev_center) if prev_center else None,
+                            displacement_px=disp,
+                            speed_px_per_sec=speed,
+                            direction=direction,
+                        )
+                    )
+
+                flow_dict = analyze_frame_flow(frame_dirs, frame_speeds)
+                frame_flows.append(flow_dict)
+                frame_timestamps.append(frame.timestamp_seconds)
 
                 frame_detections_list.append(detections)
                 frame_grids.append(grid_counts)
@@ -153,11 +193,40 @@ class VideoProcessorService:
                         risk_level=risk,
                         grid_counts=grid_counts,
                         detections=detections,
+                        tracked_people=tracked_people,
+                        flow_metrics=FrameFlowMetrics(**flow_dict),
                     )
                 )
                 rec["progress_percent"] = min(95, 10 + int(((idx + 1) / total) * 85))
 
             counts = [f.estimated_count for f in frame_analyses]
+            overall_risk = aggregate_overall_risk(frame_risks)
+            alerts_raw = generate_flow_alerts(
+                frame_flows=frame_flows,
+                frame_timestamps=frame_timestamps,
+                frame_risks=[r.value for r in frame_risks],
+                zone=rec["zone"].value,
+                camera_label=rec["camera_label"],
+            )
+            agg_dirs = {}
+            for fl in frame_flows:
+                for d, c in fl["direction_counts"].items():
+                    agg_dirs[d] = agg_dirs.get(d, 0) + c
+            dom_overall = max(
+                ((d, c) for d, c in agg_dirs.items() if d not in ("STATIONARY", "UNKNOWN")),
+                key=lambda x: x[1],
+                default=("STATIONARY" if agg_dirs else "UNKNOWN", 0),
+            )[0]
+            avg_opp = round(
+                sum(fl["opposite_flow_percent"] for fl in frame_flows) / len(frame_flows), 1
+            ) if frame_flows else 0.0
+            avg_stat = round(
+                sum(fl["stationary_percent"] for fl in frame_flows) / len(frame_flows), 1
+            ) if frame_flows else 0.0
+            avg_spd = round(
+                sum(fl["avg_pixel_speed"] for fl in frame_flows) / len(frame_flows), 2
+            ) if frame_flows else 0.0
+
             result = VideoAnalysisResult(
                 video_id=video_id,
                 filename=rec["filename"],
@@ -169,12 +238,23 @@ class VideoProcessorService:
                 estimated_avg_count=round(sum(counts) / len(counts), 2),
                 estimated_max_count=max(counts),
                 estimated_min_count=min(counts),
-                overall_risk=aggregate_overall_risk(frame_risks),
+                overall_risk=overall_risk,
                 movement_summary=estimate_crowd_movement(frame_detections_list),
                 zone_density_grid=average_grid_density(frame_grids),
                 frames=frame_analyses,
                 calibration_note=CALIBRATION_NOTE,
                 processed_at=datetime.now(timezone.utc).isoformat(),
+                movement_intelligence=MovementIntelligenceSummary(
+                    total_unique_tracks=len(unique_track_ids),
+                    dominant_direction=dom_overall,
+                    opposite_flow_percent=avg_opp,
+                    stationary_percent=avg_stat,
+                    avg_pixel_speed=avg_spd,
+                    direction_distribution=agg_dirs,
+                    risk_reason=f"Overall risk {overall_risk.value} based on max count {max(counts)}, dominant flow {dom_overall}, opposite-flow {avg_opp}%.",
+                ),
+                alerts=[MovementAlert(**a) for a in alerts_raw],
+                heatmap_summary=summarize_density_heatmap(frame_grids),
             )
 
             self._results[video_id] = result
