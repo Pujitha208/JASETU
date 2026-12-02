@@ -17,6 +17,7 @@ import IncidentManagementSection from '../features/admin/IncidentManagementSecti
 import ResponderAndActivitySection from '../features/admin/ResponderAndActivitySection'
 import OperationalInsightsSection from '../features/admin/OperationalInsightsSection'
 import VolunteerManagementSection from '../features/admin/VolunteerManagementSection'
+import CameraIntelligenceSection from '../features/admin/CameraIntelligenceSection'
 
 const EventMapSection = lazy(() => import('../features/admin/EventMapSection'))
 import {
@@ -37,7 +38,7 @@ const KPI_ICONS = {
 }
 
 export default function AdminPage() {
-  const { incidents, updateIncident, resetPrototypeIncidents } = useIncidents()
+  const { incidents, addIncident, updateIncident, resetPrototypeIncidents } = useIncidents()
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false)
   const [resetMessage, setResetMessage] = useState('')
 
@@ -310,6 +311,9 @@ export default function AdminPage() {
       {/* Operational Insights & Volunteer Management */}
       <OperationalInsightsSection insights={insights} />
       <VolunteerManagementSection volunteers={volunteerRoster} />
+
+      {/* Camera AI Crowd Intelligence */}
+      <CameraIntelligenceSection onCreateIncident={addIncident} />
 
       <Modal
         isOpen={isResetConfirmOpen}
