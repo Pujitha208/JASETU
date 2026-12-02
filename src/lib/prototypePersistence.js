@@ -22,9 +22,13 @@ export function savePrototypeIncidents(incidents) {
   if (typeof window === 'undefined') return
 
   try {
+    const sanitized = normalizeIncidentList(incidents).map((incident) => ({
+      ...incident,
+      contact: null,
+    }))
     window.localStorage.setItem(
       INCIDENT_STORAGE_KEY,
-      JSON.stringify(normalizeIncidentList(incidents))
+      JSON.stringify(sanitized)
     )
   } catch {
     // Prototype state remains usable in memory if storage is unavailable.

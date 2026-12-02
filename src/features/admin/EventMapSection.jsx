@@ -128,7 +128,11 @@ export default function EventMapSection({ incidents = SIMULATED_MAP_INCIDENTS })
 
     map.on('error', (event) => {
       const status = event?.error?.status
-      if (typeof status === 'number' && status >= 400) {
+      if (
+        (typeof status === 'number' && status >= 400) ||
+        event?.error?.message?.toLowerCase().includes('failed to fetch') ||
+        event?.error?.name === 'NetworkError'
+      ) {
         queueMicrotask(() => setMapError(true))
       }
     })

@@ -1,10 +1,21 @@
 import { useState, useMemo } from 'react';
+import { Plus } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
+import EmptyState from '../../components/ui/EmptyState';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Modal from '../../components/ui/Modal';
+import useIncidents from '../../hooks/useIncidents';
 import { sortIncidents } from '../../lib/prototypeIncidentStore';
+import { filterAdminIncidents, getIncidentPriorityIntelligence } from '../../lib/adminAnalytics';
 import { isValidIncidentTransition } from '../../lib/incidentLifecycle';
+import {
+  INCIDENT_CATEGORIES,
+  INCIDENT_PRIORITIES,
+  generateUniquePrototypeReference,
+  validateIncidentSubmission,
+} from '../../lib/incidentValidation';
+import { normalizeIncident } from '../../lib/incidentNormalization';
 
 
 // Helper mapping between mock status values and user‑facing status labels
@@ -24,11 +35,18 @@ const PRIORITY_STYLES = {
 };
 
 export default function IncidentManagementSection({ incidents, responders, onUpdateIncident }) {
+  const { addIncident } = useIncidents();
   const [filterSeverity, setFilterSeverity] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
+  const [filterZone, setFilterZone] = useState('All');
+  const [filterCategory, setFilterCategory] = useState('All');
+  const [filterDateRange, setFilterDateRange] = useState('All');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState('default');
   const [selectedId, setSelectedId] = useState(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [newForm, setNewForm] = useState({ category: '', priority: 'Medium', location: '', description: '' });
+  const [newErrors, setNewErrors] = useState({});
   // draftStatus/draftResponder are null when no user edit has been made since
   // opening the modal. The UI falls back to selected.status/selected.responder
   // when they are null, so external context updates are always reflected.
@@ -64,19 +82,17 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
   };
 
   const filtered = useMemo(() => {
-    const matches = incidents.filter((inc) => {
-      const matchesSeverity = filterSeverity === 'All' || inc.priority === filterSeverity;
-      const matchesStatus =
-        filterStatus === 'All' || STATUS_LABELS[inc.status] === filterStatus;
-      const normalizedSearch = search.trim().toLowerCase();
-      const matchesSearch =
-        String(inc.id || '').toLowerCase().includes(normalizedSearch) ||
-        String(inc.type || '').toLowerCase().includes(normalizedSearch) ||
-        String(inc.zone || '').toLowerCase().includes(normalizedSearch);
-      return matchesSeverity && matchesStatus && matchesSearch;
+    const matches = filterAdminIncidents(incidents, {
+      priority: filterSeverity,
+      status: filterStatus,
+      zone: filterZone,
+      category: filterCategory,
+      dateRange: filterDateRange,
+      search,
+      statusLabels: STATUS_LABELS,
     });
     return sortIncidents(matches, sortBy);
-  }, [incidents, filterSeverity, filterStatus, search, sortBy]);
+  }, [incidents, filterSeverity, filterStatus, filterZone, filterCategory, filterDateRange, search, sortBy]);
 
   const updateIncident = (id, updates) => {
     if (onUpdateIncident) {
@@ -93,6 +109,19 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
             <h3 className="text-sm font-semibold text-white">Incident Management</h3>
             <p className="text-xs text-slate-400 mt-0.5">Full list with filtering, search and edit controls</p>
           </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Button
+              variant="primary"
+              size="sm"
+              icon={Plus}
+              onClick={() => {
+                setNewForm({ category: '', priority: 'Medium', location: '', description: '' });
+                setNewErrors({});
+                setIsCreateOpen(true);
+              }}
+            >
+              Log Incident
+            </Button>
           <div className="grid w-full gap-2 sm:w-auto sm:grid-cols-2 lg:grid-cols-4 sm:flex sm:items-center">
             {/* Severity filter */}
             <label htmlFor="severity-filter" className="sr-only">Filter by severity</label>
@@ -121,6 +150,45 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
                 <option key={s}>{s}</option>
               ))}
             </select>
+            {/* Category filter */}
+            <label htmlFor="category-filter" className="sr-only">Filter by category</label>
+            <select
+              id="category-filter"
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2 sm:w-auto"
+            >
+              <option value="All">All categories</option>
+              {INCIDENT_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+            {/* Date range filter */}
+            <label htmlFor="date-filter" className="sr-only">Filter by date range</label>
+            <select
+              id="date-filter"
+              value={filterDateRange}
+              onChange={(e) => setFilterDateRange(e.target.value)}
+              className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2 sm:w-auto"
+            >
+              <option value="All">All time</option>
+              <option value="24h">Last 24h</option>
+              <option value="7d">Last 7d</option>
+            </select>
+            {/* Zone filter */}
+            <label htmlFor="zone-filter" className="sr-only">Filter by zone</label>
+            <select
+              id="zone-filter"
+              value={filterZone}
+              onChange={(e) => setFilterZone(e.target.value)}
+              className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2 sm:w-auto"
+            >
+              <option value="All">All zones</option>
+              <option value="Zone A">Zone A</option>
+              <option value="Zone B">Zone B</option>
+              <option value="Zone C">Zone C</option>
+              <option value="Zone D">Zone D</option>
+            </select>
             {/* Search */}
             <label htmlFor="incident-sort" className="sr-only">Sort incidents</label>
             <select
@@ -144,14 +212,33 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
               className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2 sm:w-auto"
             />
           </div>
+          </div>
         </div>
       }
       bodyClassName="p-0"
     >
       {filtered.length === 0 ? (
-        <div className="p-6 text-center text-sm text-slate-400">
-          No incidents match the current filters.
-        </div>
+        <EmptyState
+          title="No matching incidents"
+          description="No incidents match the current priority, status, zone, or search filters."
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setFilterSeverity('All');
+                setFilterStatus('All');
+                setFilterZone('All');
+                setFilterCategory('All');
+                setFilterDateRange('All');
+                setSearch('');
+              }}
+            >
+              Reset filters
+            </Button>
+          }
+          className="m-5"
+        />
       ) : (
         <>
       {/* Desktop table */}
@@ -168,7 +255,9 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800 text-sm">
-            {filtered.map((inc) => (
+            {filtered.map((inc) => {
+              const intel = getIncidentPriorityIntelligence(inc);
+              return (
               <tr
                 key={inc.id}
                 className="hover:bg-slate-800/30 transition-colors cursor-pointer"
@@ -186,11 +275,24 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
                 <td className="py-3.5 px-5 font-mono text-xs text-slate-300">{inc.id}</td>
                 <td className="py-3.5 px-5 font-medium text-slate-100">{inc.type}</td>
                 <td className="py-3.5 px-5 text-slate-300">{inc.zone}</td>
-                <td className={`py-3.5 px-5 text-xs ${PRIORITY_STYLES[inc.priority]}`}> {inc.priority} </td>
+                <td className={`py-3.5 px-5 text-xs ${PRIORITY_STYLES[inc.priority]}`}>
+                  <span>{inc.priority}</span>
+                  {intel.isEscalated && (
+                    <span className="ml-1.5 inline-flex rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-red-300">
+                      Escalated
+                    </span>
+                  )}
+                  {intel.isOverdue && (
+                    <span className="ml-1.5 inline-flex rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                      Overdue
+                    </span>
+                  )}
+                </td>
                 <td className="py-3.5 px-5"><StatusBadge status={inc.status} /></td>
                 <td className="py-3.5 px-5 text-right text-xs text-slate-400">{inc.time}</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -242,8 +344,20 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
             )}
             <p><strong>Severity:</strong> <span className={PRIORITY_STYLES[selected.priority]}>{selected.priority}</span></p>
             <p><strong>Current Status:</strong> {STATUS_LABELS[selected.status] || selected.status}</p>
-            <p><strong>Reported:</strong> {selected.time}</p>
-            <p><strong>Assigned Responder:</strong> {selected.responder || 'Unassigned'}</p>
+            <p><strong>Reported:</strong> {selected.time || 'Just now'}</p>
+            <p>
+              <strong>Assigned Responder:</strong> {selected.responder || 'Unassigned'}
+              {selected.assignmentStatus ? ` (${selected.assignmentStatus.replaceAll('_', ' ')})` : ''}
+            </p>
+            <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+              <p className="text-xs text-slate-500 mb-1.5">Incident Timeline (Prototype)</p>
+              <ul className="space-y-1 text-xs text-slate-300">
+                <li>• Reported: {selected.createdAt ? new Date(selected.createdAt).toLocaleString() : (selected.time || 'Simulated')}</li>
+                {selected.acceptedAt && <li>• Volunteer accepted: {new Date(selected.acceptedAt).toLocaleString()}</li>}
+                {selected.incidentAcknowledgedAt && <li>• Incident acknowledged: {new Date(selected.incidentAcknowledgedAt).toLocaleString()}</li>}
+                <li>• Current status: {STATUS_LABELS[selected.status] || selected.status}</li>
+              </ul>
+            </div>
             <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
               <p className="text-xs text-slate-500 mb-1">Description</p>
               <p className="text-sm text-slate-200 leading-relaxed">
@@ -325,6 +439,113 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
           </div>
         </Modal>
       )}
+
+      {/* Create incident modal */}
+      <Modal
+        isOpen={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        title="Log New Incident (Prototype)"
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const validation = validateIncidentSubmission(newForm);
+            if (!validation.isValid) {
+              setNewErrors(validation.errors);
+              return;
+            }
+            const refId = generateUniquePrototypeReference(incidents);
+            addIncident(
+              normalizeIncident({
+                id: refId,
+                prototypeReference: refId,
+                type: validation.value.category,
+                priority: validation.value.priority,
+                zone: validation.value.location.match(/Zone\s+[A-D]/i)?.[0]?.toUpperCase() || null,
+                locationName: validation.value.location,
+                description: validation.value.description,
+                status: 'OPEN',
+                responder: '',
+                time: 'Just now',
+                assignmentStatus: 'AVAILABLE',
+                createdAt: new Date().toISOString(),
+              })
+            );
+            setIsCreateOpen(false);
+          }}
+          noValidate
+        >
+          <div>
+            <label htmlFor="admin-inc-category" className="mb-1 block text-xs font-medium text-slate-300">
+              Category
+            </label>
+            <select
+              id="admin-inc-category"
+              value={newForm.category}
+              onChange={(e) => setNewForm((c) => ({ ...c, category: e.target.value }))}
+              className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2"
+            >
+              <option value="">Select category</option>
+              {INCIDENT_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+            {newErrors.category && <p className="mt-1 text-xs text-red-400">{newErrors.category}</p>}
+          </div>
+          <div>
+            <label htmlFor="admin-inc-priority" className="mb-1 block text-xs font-medium text-slate-300">
+              Priority
+            </label>
+            <select
+              id="admin-inc-priority"
+              value={newForm.priority}
+              onChange={(e) => setNewForm((c) => ({ ...c, priority: e.target.value }))}
+              className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2"
+            >
+              {INCIDENT_PRIORITIES.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="admin-inc-location" className="mb-1 block text-xs font-medium text-slate-300">
+              Location / Zone
+            </label>
+            <input
+              id="admin-inc-location"
+              type="text"
+              placeholder="e.g. Zone A — Main Ghat"
+              value={newForm.location}
+              onChange={(e) => setNewForm((c) => ({ ...c, location: e.target.value }))}
+              className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2"
+            />
+            {newErrors.location && <p className="mt-1 text-xs text-red-400">{newErrors.location}</p>}
+          </div>
+          <div>
+            <label htmlFor="admin-inc-description" className="mb-1 block text-xs font-medium text-slate-300">
+              Description
+            </label>
+            <textarea
+              id="admin-inc-description"
+              rows={3}
+              placeholder="Describe the incident"
+              value={newForm.description}
+              onChange={(e) => setNewForm((c) => ({ ...c, description: e.target.value }))}
+              className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2"
+            />
+            {newErrors.description && <p className="mt-1 text-xs text-red-400">{newErrors.description}</p>}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setIsCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              Create Incident
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </Card>
   );
 }

@@ -29,3 +29,23 @@ test('prototype storage key is stable and project-specific', () => {
 test('prototype persistence save is a safe no-op outside a browser', () => {
   assert.doesNotThrow(() => savePrototypeIncidents([mockIncident]))
 })
+
+test('redacts contact phone numbers when saving prototype incidents to localStorage', () => {
+  const store = new Map()
+  const previousWindow = globalThis.window
+  globalThis.window = {
+    localStorage: {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, value),
+    },
+  }
+
+  try {
+    savePrototypeIncidents([{ ...mockIncident, contact: '+91-9876543210' }])
+    const saved = JSON.parse(store.get(INCIDENT_STORAGE_KEY))
+    assert.equal(saved.length, 1)
+    assert.equal(saved[0].contact, null)
+  } finally {
+    globalThis.window = previousWindow
+  }
+})

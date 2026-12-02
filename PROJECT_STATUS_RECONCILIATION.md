@@ -31,7 +31,7 @@ Post-login path validation permits `/admin`, `/volunteer`, and their nested/hash
 ### Active providers
 
 - `AuthProvider` restores a Supabase session when configured, subscribes to auth state changes, exposes `session`, `isLoading`, `signIn`, and `logout`, and cleans up the auth subscription.
-- `IncidentProvider` owns an in-memory incident collection initialized from `SIMULATED_INCIDENTS`.
+- `IncidentProvider` owns an in-memory incident collection initialized from `SIMULATED_INCIDENTS` and persisted to `localStorage` via `prototypePersistence.js`.
 - Both providers are mounted inside the real application entry.
 
 ### Supabase frontend client
@@ -76,7 +76,7 @@ These files remain because no deletion/refactor was requested.
 | Incident normalization | **VERIFIED** | `incidentNormalization.js` normalizes optional fields, IDs, coordinates, status, assignment and timestamps |
 | Incident lifecycle centralization | **VERIFIED** | `incidentLifecycle.js` supplies workflow-specific prototype transitions |
 | Admin lifecycle UI | **VERIFIED** | Admin modal uses centralized Admin transition validation and shared incident updates |
-| Volunteer lifecycle UI | **VERIFIED** | Volunteer modal uses centralized Volunteer transition validation and shared updates |
+| Volunteer lifecycle UI | **VERIFIED** | `VolunteerPage.jsx` and `VolunteerTaskModal.jsx` implement dashboard overview, assigned incident queue, details modal, and guarded accept/acknowledge/responding/complete transitions |
 | Assignment prototype | **PARTIAL** | Derived `responder`/`assignmentStatus` workflow exists; no assignment record or stable owner |
 | Incident persistence | **NOT PRESENT** | Context state only; no Supabase incident operations |
 | Assignment persistence | **NOT PRESENT** | Prototype volunteer service is delayed local success only |
@@ -93,14 +93,17 @@ Package script:
 
 Test files currently present:
 
-1. `tests/accessControl.test.js`
-2. `tests/incidentNormalization.test.js`
-3. `tests/incidentValidation.test.js`
-4. `tests/prototypeIncidentStore.test.js`
+- `tests/adminVolunteerWorkflow.test.js`
+- `tests/accessControl.test.js`
+- `tests/backendReadiness.test.js`
+- `tests/incidentNormalization.test.js`
+- `tests/incidentValidation.test.js`
+- `tests/prototypeIncidentStore.test.js`
+- `tests/prototypePersistence.test.js`
 
 Exact latest command result:
 
-- 32 tests passed
+- 48 tests passed
 - 0 failed
 - 0 skipped
 - 0 cancelled

@@ -44,6 +44,20 @@ export default function IncidentReportForm() {
     event.preventDefault()
     if (submissionLockRef.current || isSubmitting || !validate()) return
 
+    const trimmedDescription = form.description.trim().toLowerCase()
+    const trimmedLocation = form.location.trim().toLowerCase()
+    const isDuplicate = incidents.some(
+      (inc) =>
+        inc.status !== 'RESOLVED' &&
+        inc.type === form.category &&
+        String(inc.locationName || '').trim().toLowerCase() === trimmedLocation &&
+        String(inc.description || '').trim().toLowerCase() === trimmedDescription
+    )
+    if (isDuplicate) {
+      setErrors({ form: 'A matching active prototype report was already recorded in this session.' })
+      return
+    }
+
     submissionLockRef.current = true
     setIsSubmitting(true)
     setConfirmation(null)
@@ -56,7 +70,11 @@ export default function IncidentReportForm() {
         contact: form.contact.trim() || null,
       }, incidents)
       addIncident(result.incident)
-      setConfirmation(result.prototypeReference)
+      setConfirmation({
+        reference: result.prototypeReference,
+        category: result.incident.type,
+        location: result.incident.locationName,
+      })
       setForm(INITIAL_FORM)
     } catch (error) {
       if (error?.validationErrors) {
@@ -92,7 +110,10 @@ export default function IncidentReportForm() {
           <p className="mt-2 text-sm leading-6 text-slate-400">
             No report was sent to emergency services or saved to a database.
           </p>
-          <p className="mt-3 text-xs font-mono text-teal-400">Reference: {confirmation}</p>
+          <p className="mt-2 text-xs text-slate-300">
+            {confirmation.category} • {confirmation.location}
+          </p>
+          <p className="mt-2 text-xs font-mono text-teal-400">Reference: {confirmation.reference}</p>
           <Button
             type="button"
             variant="secondary"
@@ -170,6 +191,19 @@ export default function IncidentReportForm() {
               <label htmlFor="incident-location" className="mb-1.5 block text-sm font-medium text-slate-300">
                 Location or landmark
               </label>
+              <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Quick select zone">
+                {['Zone A — Main Ghat', 'Zone B — North Entry', 'Zone C — East Corridor', 'Zone D — South Exit'].map((zoneLabel) => (
+                  <button
+                    key={zoneLabel}
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => updateField('location', zoneLabel)}
+                    className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-teal-500/60 hover:text-white disabled:opacity-50"
+                  >
+                    {zoneLabel.split(' — ')[0]}
+                  </button>
+                ))}
+              </div>
               <input
                 id="incident-location"
                 value={form.location}

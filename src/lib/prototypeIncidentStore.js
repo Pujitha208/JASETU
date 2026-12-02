@@ -42,6 +42,10 @@ export function updateIncidentInCollection(current, id, updates = {}) {
     } else {
       updated.assignmentStatus = getAssignmentStatus(updated.status)
     }
+
+    if (updated.status === 'RESOLVED' && !updated.resolvedAt) {
+      updated.resolvedAt = new Date().toISOString()
+    }
     return updated
   })
 }

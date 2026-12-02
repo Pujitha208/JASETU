@@ -129,6 +129,33 @@ export const SIMULATED_RESPONDERS = [
   { label: 'Busy', count: 9, status: 'BUSY' },
 ]
 
+export const SIMULATED_VOLUNTEER_ROSTER = [
+  {
+    id: 'VOL-01',
+    name: 'Aarav Sharma',
+    team: 'Medical Support',
+    zone: 'Zone A',
+    availability: 'BUSY',
+    assignedIncidentIds: ['INC-204'],
+  },
+  {
+    id: 'VOL-02',
+    name: 'Priya Nair',
+    team: 'Crowd Guidance',
+    zone: 'Zone B',
+    availability: 'NORMAL',
+    assignedIncidentIds: ['INC-202'],
+  },
+  {
+    id: 'VOL-03',
+    name: 'Rohan Verma',
+    team: 'Route Safety',
+    zone: 'Zone D',
+    availability: 'NORMAL',
+    assignedIncidentIds: [],
+  },
+]
+
 export const SIMULATED_ACTIVITY = [
   {
     id: 'act-1',

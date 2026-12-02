@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import {
   AlertTriangle,
   Droplets,
@@ -7,10 +8,12 @@ import {
   Toilet,
 } from 'lucide-react'
 import Card from '../components/ui/Card'
+import LoadingState from '../components/ui/LoadingState'
 import StatusBadge from '../components/ui/StatusBadge'
-import EventMapSection from '../features/admin/EventMapSection'
 import { SIMULATED_ZONES } from '../features/admin/mockAdminData'
 import IncidentReportForm from '../features/pilgrim/IncidentReportForm'
+
+const EventMapSection = lazy(() => import('../features/admin/EventMapSection'))
 import {
   SIMULATED_EVENT,
   SIMULATED_FACILITIES,
@@ -50,7 +53,9 @@ export default function PilgrimPage() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-6">
-          <EventMapSection />
+          <Suspense fallback={<LoadingState message="Loading event map…" className="min-h-[360px]" />}>
+            <EventMapSection />
+          </Suspense>
 
           <Card
             header={
