@@ -1,13 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, LogOut, Menu, User } from 'lucide-react'
+import { LogOut, Menu, User } from 'lucide-react'
 import useAuth from '../../hooks/useAuth'
-import useIncidents from '../../hooks/useIncidents'
+import NotificationBell from './NotificationBell'
 
 export default function Header({ title = 'Command Center', onMenuClick }) {
   const { profile, role, logout } = useAuth()
-  const { incidents } = useIncidents()
-  const activeCount = (incidents || []).filter((i) => i.status !== 'RESOLVED').length
   const navigate = useNavigate()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
 
@@ -38,19 +36,7 @@ export default function Header({ title = 'Command Center', onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
-        <div
-          role="status"
-          aria-label={`${activeCount} active incidents`}
-          title={`${activeCount} active incident(s)`}
-          className="relative p-2 text-slate-300"
-        >
-          <Bell className="w-5 h-5" />
-          {activeCount > 0 && (
-            <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-teal-500 text-[10px] font-bold text-slate-950 flex items-center justify-center">
-              {activeCount}
-            </span>
-          )}
-        </div>
+        <NotificationBell />
 
         {/* Profile */}
         <div className="flex items-center gap-2.5 pl-2 sm:pl-3 border-l border-slate-800">

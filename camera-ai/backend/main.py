@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import CORS_ORIGINS
@@ -31,3 +31,11 @@ def health_check():
         "prototype_recorded_footage_only": True,
         "yolo_available": processor_service.detector.is_available(),
     }
+
+
+@app.get("/api/ready", tags=["Health"])
+def readiness_check(response: Response):
+    readiness = processor_service.detector.get_readiness()
+    if not readiness["ready"]:
+        response.status_code = 503
+    return readiness

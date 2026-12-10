@@ -15,7 +15,7 @@ export default function ResponderAndActivitySection({ responders, activity }) {
                 Responder Summary
               </h3>
             </div>
-            <span className="text-[11px] text-slate-400">Simulated</span>
+            <span className="text-[11px] text-emerald-400">Live</span>
           </>
         }
       >

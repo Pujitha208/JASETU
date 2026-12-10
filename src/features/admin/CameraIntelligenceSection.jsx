@@ -235,6 +235,49 @@ export default function CameraIntelligenceSection({ onCreateIncident }) {
               <Upload className="mr-2 h-4 w-4" aria-hidden="true" />
               {isProcessing ? 'Analyzing Footage...' : 'Upload & Analyze Video'}
             </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isProcessing}
+              onClick={() => {
+                setErrorMessage('')
+                setIncidentCreatedForId(null)
+                setSelectedFrameIdx(0)
+                setAnalysisResult({
+                  video_id: `demo-${Date.now()}`,
+                  camera_type: cameraType,
+                  zone,
+                  camera_label: cameraLabel || `${cameraType} - ${zone} (Fallback Demo)`,
+                  overall_risk: 'CRITICAL',
+                  estimated_avg_count: 34,
+                  estimated_max_count: 42,
+                  movement_summary: { level: 'HIGH' },
+                  zone_density_grid: [
+                    [3, 5, 2],
+                    [6, 8, 4],
+                    [2, 3, 1],
+                  ],
+                  frames: [
+                    {
+                      frame_index: 1,
+                      timestamp_seconds: 1.0,
+                      frame_width: 640,
+                      frame_height: 360,
+                      estimated_count: 34,
+                      detections: [
+                        { x1: 120, y1: 90, x2: 180, y2: 240 },
+                        { x1: 260, y1: 100, x2: 320, y2: 250 },
+                      ],
+                    },
+                  ],
+                  calibration_note:
+                    'Fallback demonstration payload (YOLO model not executed).',
+                })
+                setStatusMessage('Loaded fallback demonstration result (YOLO not executed).')
+              }}
+            >
+              Load Fallback Demo
+            </Button>
             {statusMessage && <span className="text-sm text-slate-700">{statusMessage}</span>}
             {errorMessage && <span className="text-sm font-medium text-rose-700">{errorMessage}</span>}
           </div>

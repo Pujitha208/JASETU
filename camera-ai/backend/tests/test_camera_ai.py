@@ -98,3 +98,24 @@ def test_upload_analyze_and_analytics_with_mocked_detector(tmp_path, monkeypatch
     analytics = analytics_res.json()
     assert analytics["cctv_summary"]["total_videos"] >= 1
     assert analytics["drone_summary"]["total_videos"] == 0
+
+
+def test_readiness_endpoint_unavailable_returns_503(monkeypatch):
+    monkeypatch.setattr(processor_service.detector, "is_available", lambda: False)
+    res = client.get("/api/ready")
+    assert res.status_code == 503
+    body = res.json()
+    assert body["ready"] is False
+    assert body["yolo_available"] is False
+
+
+def test_missing_model_file_raises_clear_error(tmp_path):
+    from services.person_detector import PersonDetector
+
+    missing_path = str(tmp_path / "missing_yolov8n.pt")
+    detector = PersonDetector(model_name=missing_path)
+    try:
+        detector._ensure_model()
+        assert False, "Expected RuntimeError for missing model file"
+    except RuntimeError as exc:
+        assert "not found" in str(exc)

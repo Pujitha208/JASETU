@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { LayoutDashboard, LogOut, Shield, Menu, X } from 'lucide-react'
 import useAuth from '../../hooks/useAuth'
 import { getRoleHomePath } from '../../lib/accessControl'
+import NotificationBell from './NotificationBell'
 
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -59,6 +60,7 @@ export default function Navbar() {
             <div className="ml-4 flex items-center gap-3">
               {session ? (
                 <>
+                  <NotificationBell />
                   <Link
                     to={dashboardPath}
                     className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-accent-500 hover:bg-accent-400 text-primary-950 rounded-lg transition-colors"

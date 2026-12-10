@@ -131,7 +131,7 @@ export default function AdminPage() {
        const [incidentResult, zoneResult, eventsData] = await Promise.all([
   client
     .from('incidents')
-    .select('id, title, description, incident_type, priority, status, zone_id, location, latitude, longitude, created_at'),
+    .select('id, title, description, incident_type, priority, status, zone_id, location, latitude, longitude, created_at, updated_at'),
   client.from('zones').select('id, event_id, name, description'),
   listEvents().catch((err) => {
     if (active) setEventsError(err?.message || 'Unable to load events.')
@@ -317,8 +317,17 @@ export default function AdminPage() {
     workloadStatus = spread <= 1 ? 'Balanced' : 'Unbalanced'
   }
 
+  const resolutionDurations = liveIncidents
+    .filter((inc) => String(inc.status || '').toLowerCase() === 'resolved' && inc.created_at && inc.updated_at)
+    .map((inc) => (Date.parse(inc.updated_at) - Date.parse(inc.created_at)) / 60000)
+    .filter((mins) => Number.isFinite(mins) && mins >= 0)
+
+  const avgResolutionMinutes = resolutionDurations.length > 0
+    ? Math.round(resolutionDurations.reduce((a, b) => a + b, 0) / resolutionDurations.length)
+    : null
+
   return {
-    avgResolutionMinutes: null,
+    avgResolutionMinutes,
 
     highestVolumeZone:
       highestVolumeZone?.count > 0 ? highestVolumeZone : null,

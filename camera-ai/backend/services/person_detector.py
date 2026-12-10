@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import List, Optional
 import numpy as np
 from config import DEFAULT_CONFIDENCE_THRESHOLD, YOLO_MODEL_NAME
@@ -15,6 +16,10 @@ class PersonDetector:
     def _ensure_model(self):
         if self._model is not None:
             return self._model
+        model_path = Path(self.model_name)
+        if not model_path.exists():
+            self._load_error = f"YOLO model file not found at '{self.model_name}'."
+            raise RuntimeError(self._load_error)
         try:
             from ultralytics import YOLO
 
@@ -30,6 +35,17 @@ class PersonDetector:
             return True
         except Exception:
             return False
+
+    def get_readiness(self) -> dict:
+        model_exists = Path(self.model_name).exists()
+        yolo_available = self.is_available()
+        return {
+            "ready": bool(model_exists and yolo_available),
+            "model_path": self.model_name,
+            "model_file_exists": model_exists,
+            "yolo_available": yolo_available,
+            "load_error": self._load_error,
+        }
 
     def detect_people(
         self,
