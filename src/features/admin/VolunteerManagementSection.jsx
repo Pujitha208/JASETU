@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Users } from 'lucide-react'
+import { Users, ClipboardList, MapPin } from 'lucide-react'
 import Card from '../../components/ui/Card'
 import EmptyState from '../../components/ui/EmptyState'
 import StatusBadge from '../../components/ui/StatusBadge'
@@ -9,14 +9,16 @@ export default function VolunteerManagementSection({ volunteers = [] }) {
   const [search, setSearch] = useState('')
   const [availability, setAvailability] = useState('All')
 
+  const safeVolunteers = Array.isArray(volunteers) ? volunteers : []
+
   const filtered = useMemo(
-    () => filterVolunteers(volunteers, { search, availability }),
-    [volunteers, search, availability]
+    () => filterVolunteers(safeVolunteers, { search, availability }),
+    [safeVolunteers, search, availability]
   )
 
   const maxLoad = useMemo(
-    () => Math.max(1, ...volunteers.map((v) => v.assignedIncidentIds?.length || 0)),
-    [volunteers]
+    () => Math.max(1, ...safeVolunteers.map((vol) => vol.assignedIncidentIds?.length || 0)),
+    [safeVolunteers]
   )
 
   return (
@@ -25,31 +27,37 @@ export default function VolunteerManagementSection({ volunteers = [] }) {
       header={
         <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-sm font-semibold text-white">Volunteer Management (Prototype)</h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Simulated volunteer profiles, availability, and workload distribution
+            <h3 className="text-sm font-semibold text-white">Volunteer Management</h3>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Volunteer availability and current incident workload
             </p>
           </div>
+
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <label htmlFor="volunteer-availability-filter" className="sr-only">Filter by availability</label>
+            <label htmlFor="volunteer-availability-filter" className="sr-only">
+              Filter by availability
+            </label>
             <select
               id="volunteer-availability-filter"
               value={availability}
-              onChange={(e) => setAvailability(e.target.value)}
-              className="rounded bg-slate-800 text-slate-200 text-sm p-2"
+              onChange={(event) => setAvailability(event.target.value)}
+              className="rounded bg-slate-800 p-2 text-sm text-slate-200"
             >
               <option value="All">All availability</option>
-              <option value="NORMAL">Available (Normal)</option>
+              <option value="NORMAL">Available</option>
               <option value="BUSY">Busy</option>
             </select>
-            <label htmlFor="volunteer-search" className="sr-only">Search volunteers</label>
+
+            <label htmlFor="volunteer-search" className="sr-only">
+              Search volunteers
+            </label>
             <input
               id="volunteer-search"
               type="text"
               placeholder="Search volunteers…"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="rounded bg-slate-800 text-slate-200 text-sm p-2"
+              onChange={(event) => setSearch(event.target.value)}
+              className="rounded bg-slate-800 p-2 text-sm text-slate-200"
             />
           </div>
         </div>
@@ -59,34 +67,59 @@ export default function VolunteerManagementSection({ volunteers = [] }) {
         <EmptyState
           icon={Users}
           title="No matching volunteers"
-          description="No prototype volunteers match the current search or availability filter."
+          description="No volunteers match the current search or availability filter."
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((vol) => {
-            const assignedCount = vol.assignedIncidentIds?.length || 0
+          {filtered.map((volunteer) => {
+            const assignedCount = Array.isArray(volunteer.assignedIncidentIds)
+              ? volunteer.assignedIncidentIds.length
+              : 0
             const loadPct = Math.round((assignedCount / maxLoad) * 100)
+            const zone = volunteer.zone || 'Zone not assigned'
+            const team = volunteer.team || 'Volunteer'
+
             return (
-              <div key={vol.id} className="rounded-lg border border-slate-800 bg-slate-950/50 p-4 space-y-3">
+              <div
+                key={volunteer.id}
+                className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/50 p-4"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate">{vol.name}</p>
-                    <p className="text-xs text-slate-400">{vol.team} · {vol.zone}</p>
+                    <p className="truncate text-sm font-semibold text-white">
+                      {volunteer.name || 'Unnamed volunteer'}
+                    </p>
+                    <p className="mt-1 flex items-center gap-1 text-xs text-slate-400">
+                      <MapPin size={12} aria-hidden="true" />
+                      <span>{team} · {zone}</span>
+                    </p>
                   </div>
-                  <StatusBadge status={vol.availability} />
+                  <StatusBadge status={volunteer.availability || 'Available'} />
                 </div>
-                <div className="text-xs text-slate-400">
-                  Assigned incidents:{' '}
-                  <span className="font-mono text-slate-200">
-                    {assignedCount > 0 ? vol.assignedIncidentIds.join(', ') : 'None'}
+
+                <div className="flex items-center justify-between rounded-md bg-slate-900/70 px-3 py-2">
+                  <span className="flex items-center gap-2 text-xs text-slate-400">
+                    <ClipboardList size={14} aria-hidden="true" />
+                    Active assigned incidents
+                  </span>
+                  <span className="text-sm font-semibold text-slate-100">
+                    {assignedCount}
                   </span>
                 </div>
+
                 <div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+                  <div className="mb-1 flex items-center justify-between text-[11px] text-slate-400">
                     <span>Workload</span>
                     <span>{assignedCount} task{assignedCount === 1 ? '' : 's'}</span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-1.5 overflow-hidden rounded-full bg-slate-800"
+                    role="progressbar"
+                    aria-label={`${volunteer.name || 'Volunteer'} workload`}
+                    aria-valuemin={0}
+                    aria-valuemax={maxLoad}
+                    aria-valuenow={assignedCount}
+                  >
                     <div
                       className="h-full rounded-full bg-teal-500"
                       style={{ width: `${loadPct}%` }}

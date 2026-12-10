@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { CalendarClock, CheckCircle2, ClipboardList, MapPin, UserRound } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import StatusBadge from '../../components/ui/StatusBadge'
-import { SIMULATED_VOLUNTEER, formatAssignmentTime } from './mockVolunteerData'
+import IncidentTimeline from '../admin/IncidentTimeline'
+import { formatAssignmentTime } from './mockVolunteerData'
 
 const PRIORITY_STYLES = {
   Critical: 'text-red-400',
@@ -40,7 +41,7 @@ export default function VolunteerTaskModal({
       if (event.key === 'Tab' && dialogRef.current) {
         const focusable = dialogRef.current.querySelectorAll(
           'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        );
+        )
         if (!focusable.length) return
 
         const first = focusable[0]
@@ -65,15 +66,12 @@ export default function VolunteerTaskModal({
   if (!isOpen || !task) return null
 
   const hasUnsupportedStatus = !['OPEN', 'ASSIGNED', 'RESPONDING', 'RESOLVED'].includes(task.status)
-  const canAccept = task.status === 'ASSIGNED' && task.assignmentStatus === 'PENDING_ACKNOWLEDGEMENT'
   const canAcknowledge =
     task.status === 'ASSIGNED' &&
-    task.assignmentStatus === 'ACKNOWLEDGED' &&
-    !task.incidentAcknowledgedAt
+    task.assignmentStatus === 'PENDING_ACKNOWLEDGEMENT'
   const canStart =
     task.status === 'ASSIGNED' &&
-    task.assignmentStatus === 'ACKNOWLEDGED' &&
-    Boolean(task.incidentAcknowledgedAt)
+    task.assignmentStatus === 'ACKNOWLEDGED'
   const canComplete = task.status === 'RESPONDING' && task.assignmentStatus === 'ACKNOWLEDGED'
 
   return (
@@ -93,7 +91,7 @@ export default function VolunteerTaskModal({
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-400">Simulated assignment</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-400">Live assignment</p>
             <h2 id="volunteer-task-title" className="mt-1 text-lg font-semibold text-white">
               {task.id} — {task.type}
             </h2>
@@ -146,7 +144,7 @@ export default function VolunteerTaskModal({
               <div>
                 <p className="text-xs text-slate-500">Assignment</p>
                 <p className="mt-0.5 text-sm text-slate-200">
-                  {SIMULATED_VOLUNTEER.name} · {
+                  {task.volunteerName || 'Assigned volunteer'} · {
                     task.assignmentStatus === 'PENDING_ACKNOWLEDGEMENT'
                       ? 'Awaiting acceptance'
                       : 'Accepted'
@@ -164,12 +162,15 @@ export default function VolunteerTaskModal({
               </div>
             </div>
           </div>
+
           <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
             <p className="text-xs text-slate-500">Incident acknowledgement</p>
             <p className="mt-1 text-sm text-slate-200">
-              {task.incidentAcknowledgedAt ? 'Acknowledged in this prototype' : 'Not yet acknowledged'}
+              {task.incidentAcknowledgedAt ? 'Acknowledged' : 'Not yet acknowledged'}
             </p>
           </div>
+
+          <IncidentTimeline incident={task} />
 
           <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
             <div className="flex items-center gap-2">
@@ -181,22 +182,17 @@ export default function VolunteerTaskModal({
             </p>
           </div>
 
-          <p className="rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2.5 text-xs leading-5 text-amber-200">
-            These actions update simulated incident state stored in this browser only. They do not dispatch responders or send notifications.
+          <p className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2.5 text-xs leading-5 text-emerald-200">
+            Assignment actions are saved to the JASETU database for this prototype.
           </p>
 
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             {hasUnsupportedStatus && (
               <p role="alert" className="mr-auto text-xs text-red-400">This incident has an unknown status and cannot be updated.</p>
             )}
-            {canAccept && (
-              <Button type="button" variant="primary" loading={isLoading} disabled={isLoading} onClick={onAccept}>
-                Accept assignment
-              </Button>
-            )}
             {canAcknowledge && (
-              <Button type="button" variant="secondary" loading={isLoading} disabled={isLoading} onClick={onAcknowledge}>
-                Acknowledge incident
+              <Button type="button" variant="primary" loading={isLoading} disabled={isLoading} onClick={onAcknowledge || onAccept}>
+                Acknowledge assignment
               </Button>
             )}
             {canStart && (

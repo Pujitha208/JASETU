@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { LayoutDashboard, LogOut, Shield, Menu, X } from 'lucide-react'
 import useAuth from '../../hooks/useAuth'
+import { getRoleHomePath } from '../../lib/accessControl'
 
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const { session, logout } = useAuth()
+  const { session, role, logout } = useAuth()
+  const dashboardPath = getRoleHomePath(role)
   const navigate = useNavigate()
 
   const handleLogout = async () => {
@@ -58,7 +60,7 @@ export default function Navbar() {
               {session ? (
                 <>
                   <Link
-                    to="/admin"
+                    to={dashboardPath}
                     className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-accent-500 hover:bg-accent-400 text-primary-950 rounded-lg transition-colors"
                   >
                     <LayoutDashboard className="h-4 w-4" />
@@ -121,7 +123,7 @@ export default function Navbar() {
                 {session ? (
                   <>
                     <Link
-                      to="/admin"
+                      to={dashboardPath}
                       onClick={() => setMobileOpen(false)}
                       className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold bg-accent-500 hover:bg-accent-400 text-primary-950 text-center rounded-lg transition-colors"
                     >

@@ -25,13 +25,13 @@ export default function AppRouter() {
         <Route path="/pilgrim" element={<PilgrimPage />} />
       </Route>
 
-      <Route element={<ProtectedRoute />}>
+      <Route element={<ProtectedRoute allowedRoles={['volunteer']} />}>
         <Route element={<MainLayout />}>
           <Route path="/volunteer" element={<VolunteerPage />} />
         </Route>
       </Route>
 
-      <Route element={<ProtectedRoute />}>
+      <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
         <Route element={<AppShell title="Admin Command Center" />}>
           <Route path="/admin" element={<AdminPage />} />
         </Route>

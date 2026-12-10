@@ -9,7 +9,7 @@ import { getPostLoginPath } from '../lib/accessControl'
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function LoginPage() {
-  const { signIn, session, isLoading: isRestoringSession } = useAuth()
+  const { signIn, session, role, isLoading: isRestoringSession } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState('')
@@ -44,9 +44,9 @@ export default function LoginPage() {
 
     setIsLoading(true)
     try {
-      await signIn(email.trim(), password)
+      const { profile: nextProfile } = await signIn(email.trim(), password)
       const requestedPath = location.state?.from
-      navigate(getPostLoginPath(requestedPath), { replace: true })
+      navigate(getPostLoginPath(requestedPath, nextProfile?.role), { replace: true })
     } catch (error) {
       setFormError(getAuthErrorMessage(error))
     } finally {
@@ -63,8 +63,8 @@ export default function LoginPage() {
     })
   }
 
-  if (!isRestoringSession && session) {
-    return <Navigate to={getPostLoginPath(location.state?.from)} replace />
+  if (!isRestoringSession && session && role) {
+    return <Navigate to={getPostLoginPath(location.state?.from, role)} replace />
   }
 
   return (
