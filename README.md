@@ -1,65 +1,71 @@
 # JASETU — Crowd Safety & Incident Coordination Platform
 
-React 19 + Vite frontend integrated with Supabase (PostgreSQL, Auth, RLS, Realtime, `SECURITY DEFINER` RPCs) and an optional Python FastAPI + YOLO Camera AI service.
+**Live Frontend:** https://jasetu-crowd-safety.vercel.app  
+**Camera AI Backend:** https://jasetu-camera-ai.onrender.com (`/api/health`)  
+**Repository:** https://github.com/Pujitha208/JASETU (`feature/supabase-backend-integration`)
 
 ---
 
-## Architecture
+## 1. Project Overview
+JASETU is a web-first, responsive crowd safety and incident coordination platform designed for large public and religious gatherings. It connects **Pilgrims**, **Volunteers**, and **Admins** in real time using Supabase (PostgreSQL, Auth, RLS, Realtime) and a FastAPI + YOLO Camera AI service for recorded-footage crowd analysis.
 
-- **Frontend (`JASETU-integration/src/`):**
-  - **Public Routes:** `/` (`LandingPage`), `/pilgrim` (`PilgrimPage` + `IncidentReportForm` via `report_public_incident` RPC), `/login` (`LoginPage`).
-  - **Protected Routes (`ProtectedRoute` + `profiles.role` RBAC):**
-    - `/admin` (`role === 'admin'`): KPIs, Zone Overview, MapLibre Event Map, Incident Management + `admin_assign_volunteer` RPC, Volunteer Management, Event & Facility Management, Incident Timeline (`incident_updates` + Realtime), Camera AI Crowd Intelligence.
-    - `/volunteer` (`role === 'volunteer'`): Assigned tasks, atomic `volunteer_acknowledge_assignment` & `volunteer_update_response_status` RPCs, Incident Timeline, Realtime updates.
-- **Database & Migrations (`jasetu backend/database/migrations/`):**
-  - `001_profiles_security.sql` — `profiles` RLS & column privileges
-  - `002_core_tables.sql` — `events`, `zones`, `facilities`, `volunteer_profiles`, `incidents`, `assignments`, `incident_updates`
-  - `003_rls_security.sql` — Table RLS policies & grants
-  - `004_admin_assign_volunteer.sql` — `admin_assign_volunteer` RPC
-  - `005_volunteer_acknowledge.sql` — `volunteer_acknowledge_assignment` RPC
-  - `006_volunteer_response.sql` — `volunteer_update_response_status` RPC
-  - `007_public_incident_reporting.sql` — `report_public_incident` RPC (public `/pilgrim` reporting)
-  - `008_admin_profiles_select.sql` — `is_admin()` + Admin `SELECT` policy on `profiles`
-  - `009_public_pilgrim_read.sql` — Public `anon` `SELECT` for active `events`, `zones`, and active `facilities`
-- **Camera AI (`JASETU-integration/camera-ai/backend/`):**
-  - FastAPI service (`main.py`) with OpenCV frame extraction, YOLO person detection (`yolov8n.pt`), 3x3 density grid, and movement/flow analytics.
+## 2. Problem Statement & Objectives
+- **Problem:** Large gatherings lack unified real-time incident reporting, structured volunteer dispatch, and zone-level crowd diversion guidance.
+- **Objectives:**
+  1. Enable anonymous public incident reporting without exposing internal operational data.
+  2. Provide role-based Admin and Volunteer dashboards with real-time assignment and timeline tracking.
+  3. Monitor zone-wise crowd density, detect overcrowding, and publish Admin-approved safe route diversions.
+  4. Integrate recorded-video/drone Camera AI crowd analysis into zone metrics.
 
----
-
-## Environment Variables
-
-Copy `.env.example` to `.env` in `JASETU-integration/`:
-
-```env
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-public-anon-key
-VITE_CAMERA_AI_API_URL=http://localhost:8000
+## 3. System Architecture
+```mermaid
+flowchart LR
+  P["Pilgrim Portal (/pilgrim)"] -->|"RPC: report_public_incident, get_public_zone_density"| SB["Supabase (Auth, PostgreSQL, RLS, Realtime)"]
+  A["Admin Dashboard (/admin)"] -->|"RPCs & RLS-protected tables"| SB
+  V["Volunteer Dashboard (/volunteer)"] -->|"RPCs: acknowledge, update status"| SB
+  A -->|"Recorded video upload / analytics"| CAI["Camera AI (FastAPI + YOLOv8 on Render)"]
+  CAI -->|"CAMERA_AI metrics"| A
 ```
 
-Never place a Supabase `service_role` key in any `VITE_*` variable.
+## 4. Features & Modules
+- **Public / Pilgrim Portal (`/pilgrim`):** Live event/zone/facility display, `SafeRouteBanner` (Admin-approved active diversions), public zone density (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL` without exposing raw counts), MapLibre incident map, and anonymous `report_public_incident` submission.
+- **Admin Dashboard (`/admin`):** Operations overview, Event & Facility management, Incident Management & Timeline, Volunteer Management & Assignment (`admin_assign_volunteer`), Persistent Notifications, Smart Crowd Intelligence (`CrowdDiversionSection`, `CrowdAnalyticsSection` with 1h/6h/24h trends), and Camera AI (`CameraIntelligenceSection`).
+- **Volunteer Dashboard (`/volunteer`):** Assigned incident queue, status workflow (`Acknowledge → Responding → Completed`), read-only `IncidentTimeline`, and real-time notifications.
+- **Authentication & RBAC (`/login`):** Supabase Auth + `public.profiles` role lookup (`admin`, `volunteer`) with `ProtectedRoute` guards.
 
----
+## 5. Technology Stack
+- **Frontend:** React 19, Vite, Tailwind CSS, MapLibre GL, Lucide Icons, `@supabase/supabase-js` (hosted on Vercel).
+- **Backend / Database:** Supabase PostgreSQL, Row Level Security (RLS), `SECURITY DEFINER` RPCs, Database Triggers, Supabase Realtime.
+- **Camera AI:** Python 3.11, FastAPI, Uvicorn, Ultralytics YOLOv8, OpenCV (Dockerized on Render).
 
-## Setup & Run Commands
+## 6. Database Design & Security
+- **Core Tables:** `profiles`, `events`, `zones`, `facilities`, `volunteer_profiles`, `incidents`, `assignments`, `incident_updates`, `notifications`, `zone_crowd_metrics`, `crowd_diversions`.
+- **Security:**
+  - RLS enabled on all operational tables; no `service_role` keys in frontend code.
+  - `anon` cannot read `incidents`, `notifications`, or `zone_crowd_metrics` (`estimated_count` and `confidence_score` are never exposed publicly).
+  - Public density uses `get_public_zone_density(UUID)` (`SECURITY DEFINER`, `SET search_path = ''`).
+  - Diversion approval uses `admin_approve_diversion(UUID, TEXT, INTEGER)` enforcing `public.is_admin()`.
 
-### Frontend (`JASETU-integration/`)
-```bash
+## 7. Local Setup & Environment Variables
+```powershell
+git clone https://github.com/Pujitha208/JASETU.git
+cd JASETU
+git checkout feature/supabase-backend-integration
 npm install
-npm run dev      # http://localhost:5173
-npm run lint     # oxlint
-npm run build    # production build to dist/
-npm test         # Node built-in test runner
+npm run dev
 ```
+Required environment variable names (never commit `.env` files):
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+- `VITE_CAMERA_AI_API_URL` (optional; defaults to `http://localhost:8000`)
 
-### Camera AI Backend (`JASETU-integration/camera-ai/backend/`)
-```bash
-python -m venv venv
-.\venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-pytest tests/
-```
+## 8. Verified Test Results
+- `npm test`: **83 passed, 0 failed**
+- `npm run lint`: **0 errors** (13 pre-existing warnings)
+- `npm run build`: **Passed**
+- Camera AI `pytest`: **11 passed, 0 failed** (mocked/unit tests)
+- Live Production: `https://jasetu-crowd-safety.vercel.app` (HTTP 200) and `https://jasetu-camera-ai.onrender.com/api/health` (`{"status":"ok","yolo_available":true}`)
 
-### Deployment
-- `vercel.json` provides SPA rewrite rules (`/(.*) -> /index.html`).
-- Ensure `supabase_realtime` publication includes `public.incidents`, `public.assignments`, and `public.incident_updates`.
+## 9. Current Limitations & Future Enhancements
+- **Limitations:** Camera AI processes recorded video/drone footage (`prototype_recorded_footage_only: true`) rather than live RTSP streams; Windows Application Control may block local YOLO DLLs (Docker/Linux deployment on Render is used for production).
+- **Future Enhancements:** Live RTSP camera stream ingestion, automated diversion expiry notifications, and JASETU SafeConnect (visitor/missing-person reunification).
