@@ -7,7 +7,7 @@ services:
     rootDir: camera-ai/backend
     dockerfilePath: ./Dockerfile
     plan: free
-    healthCheckPath: /health
+    healthCheckPath: /api/health
     envVars:
       - key: PORT
         value: "8000"
