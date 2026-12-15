@@ -118,8 +118,9 @@ export default function EventMapSection({ incidents = [], zones = [], facilities
       map = new maplibregl.Map({
         container: containerRef.current,
         style: MAP_STYLE,
-        center: [78.9629, 20.5937],
-        zoom: 4.5,
+        // Approximate city-level fallback for Guntur, Andhra Pradesh
+        center: [80.4365, 16.3067],
+        zoom: 12,
         attributionControl: true,
       })
       mapRef.current = map
@@ -232,13 +233,15 @@ export default function EventMapSection({ incidents = [], zones = [], facilities
           )}
 
           {mapReady && locatedIncidents.length === 0 && !mapError && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none p-5">
-              <div className="max-w-sm rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-center shadow-xl">
-                <MapPin className="w-6 h-6 text-teal-400 mx-auto mb-2" />
-                <p className="text-sm font-semibold text-white">No GPS-located incidents yet</p>
-                <p className="text-xs text-slate-400 mt-1">
-                  Incident locations will appear here when GPS data is available.
-                </p>
+            <div className="absolute top-3 left-3 right-3 sm:right-auto sm:max-w-sm pointer-events-none">
+              <div className="flex items-start gap-2.5 rounded-xl border border-slate-700/90 bg-slate-900/90 px-3.5 py-2.5 shadow-lg backdrop-blur-sm">
+                <MapPin className="w-4 h-4 text-teal-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs font-semibold text-white">No GPS-located incidents yet</p>
+                  <p className="text-[11px] text-slate-300 mt-0.5">
+                    Incident locations will appear here when GPS data is available.
+                  </p>
+                </div>
               </div>
             </div>
           )}
