@@ -118,8 +118,8 @@ export default function EventMapSection({ incidents = [], zones = [], facilities
       map = new maplibregl.Map({
         container: containerRef.current,
         style: MAP_STYLE,
-        center: [0, 0],
-        zoom: 1.5,
+        center: [78.9629, 20.5937],
+        zoom: 4.5,
         attributionControl: true,
       })
       mapRef.current = map
@@ -235,11 +235,9 @@ export default function EventMapSection({ incidents = [], zones = [], facilities
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none p-5">
               <div className="max-w-sm rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-center shadow-xl">
                 <MapPin className="w-6 h-6 text-teal-400 mx-auto mb-2" />
-                <p className="text-sm font-semibold text-white">No GPS locations recorded</p>
+                <p className="text-sm font-semibold text-white">No GPS-located incidents yet</p>
                 <p className="text-xs text-slate-400 mt-1">
-                  {mappedIncidents.length
-                    ? `${mappedIncidents.length} live incident(s) loaded, but none has latitude and longitude.`
-                    : 'No incidents have been reported yet.'}
+                  Incident locations will appear here when GPS data is available.
                 </p>
               </div>
             </div>
