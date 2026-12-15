@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   AlertTriangle,
   ShieldAlert,
@@ -38,6 +39,15 @@ const KPI_ICONS = {
 }
 
 export default function AdminPage() {
+  const { hash } = useLocation()
+  const activeTab =
+    hash === '#map'
+      ? 'map'
+      : hash === '#incidents'
+        ? 'incidents'
+        : hash === '#volunteers'
+          ? 'volunteers'
+          : 'dashboard'
   const { incidents, addIncident, updateIncident } = useIncidents()
   const [realVolunteers, setRealVolunteers] = useState([])
   const [volunteerLoadError, setVolunteerLoadError] = useState('')
@@ -403,6 +413,38 @@ export default function AdminPage() {
       },
     ]
   }, [liveIncidents, liveZones, analytics])
+
+  if (activeTab === 'map') {
+    return (
+      <div className="space-y-6 max-w-7xl mx-auto">
+        <Suspense fallback={<LoadingState message="Loading event map..." className="min-h-[360px]" />}>
+          <EventMapSection incidents={liveIncidents} zones={liveZones} />
+        </Suspense>
+      </div>
+    )
+  }
+
+  if (activeTab === 'incidents') {
+    return (
+      <div className="space-y-6 max-w-7xl mx-auto">
+        <IncidentManagementSection
+          incidents={incidents}
+          responders={availableVolunteers}
+          onUpdateIncident={handleUpdateIncident}
+          onAssignVolunteer={handleAssignVolunteer}
+          volunteerLoadError={volunteerLoadError}
+        />
+      </div>
+    )
+  }
+
+  if (activeTab === 'volunteers') {
+    return (
+      <div className="space-y-6 max-w-7xl mx-auto">
+        <VolunteerManagementSection volunteers={volunteerRoster} />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">

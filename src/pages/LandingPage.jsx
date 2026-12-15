@@ -313,6 +313,77 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+      {/* Portal Access Section */}
+      <section id="portals" className="py-16 border-t border-slate-800/80 bg-slate-950/60">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <h2 className="text-2xl sm:text-3xl font-bold text-white">
+              Access JASETU Portals
+            </h2>
+            <p className="mt-2 text-sm text-slate-400">
+              Choose your role to enter the Pilgrim Assistance portal or sign in to Operations.
+            </p>
+          </div>
+          <div className="grid gap-6 md:grid-cols-3">
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 flex flex-col justify-between">
+              <div>
+                <span className="inline-block rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300">
+                  Public · No Login Required
+                </span>
+                <h3 className="mt-4 text-lg font-semibold text-white">Pilgrim Portal</h3>
+                <p className="mt-2 text-sm text-slate-400">
+                  View live safe route advisories, zone crowd density, facilities, and report incidents.
+                </p>
+              </div>
+              <a
+                href="/pilgrim"
+                className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors"
+              >
+                Enter Pilgrim Portal
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
+
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 flex flex-col justify-between">
+              <div>
+                <span className="inline-block rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300">
+                  Authorized Admin Only
+                </span>
+                <h3 className="mt-4 text-lg font-semibold text-white">Admin Portal</h3>
+                <p className="mt-2 text-sm text-slate-400">
+                  Manage incidents, assign volunteers, monitor crowd analytics, and approve diversions.
+                </p>
+              </div>
+              <a
+                href="/admin"
+                className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 transition-colors"
+              >
+                Admin Login
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
+
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 flex flex-col justify-between">
+              <div>
+                <span className="inline-block rounded-full bg-sky-500/15 px-3 py-1 text-xs font-semibold text-sky-300">
+                  Authorized Volunteer Only
+                </span>
+                <h3 className="mt-4 text-lg font-semibold text-white">Volunteer Portal</h3>
+                <p className="mt-2 text-sm text-slate-400">
+                  View assigned incidents, acknowledge dispatch, and update field response status.
+                </p>
+              </div>
+              <a
+                href="/volunteer"
+                className="mt-6 inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors"
+              >
+                Volunteer Login
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
     </>
   )
 }
