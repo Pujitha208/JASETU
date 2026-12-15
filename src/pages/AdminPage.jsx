@@ -17,9 +17,15 @@ import VolunteerManagementSection from '../features/admin/VolunteerManagementSec
 import CameraIntelligenceSection from '../features/admin/CameraIntelligenceSection'
 import EventManagementSection from '../features/admin/EventManagementSection'
 import FacilityManagementSection from '../features/admin/FacilityManagementSection'
+import CrowdDiversionSection from '../features/admin/CrowdDiversionSection'
+import CrowdAnalyticsSection from '../features/admin/CrowdAnalyticsSection'
 import { listRecentIncidentActivity } from '../services/incidentActivityRepository.js'
 import { assignVolunteerToIncident } from '../services/assignmentRepository.js'
 import { listEvents } from '../services/eventRepository.js'
+import {
+  listCrowdDiversions,
+  listLatestZoneMetrics,
+} from '../services/crowdIntelligenceRepository.js'
 const EventMapSection = lazy(() => import('../features/admin/EventMapSection'))
 import useIncidents from '../hooks/useIncidents'
 import { getSupabaseClient } from '../lib/supabase'
@@ -44,6 +50,8 @@ export default function AdminPage() {
   const [liveZones, setLiveZones] = useState([])
   const [liveEvents, setLiveEvents] = useState([])
   const [eventsError, setEventsError] = useState('')
+  const [zoneMetrics, setZoneMetrics] = useState([])
+  const [crowdDiversions, setCrowdDiversions] = useState([])
 
   useEffect(() => {
     let active = true
@@ -132,7 +140,7 @@ export default function AdminPage() {
   client
     .from('incidents')
     .select('id, title, description, incident_type, priority, status, zone_id, location, latitude, longitude, created_at, updated_at'),
-  client.from('zones').select('id, event_id, name, description'),
+  client.from('zones').select('id, event_id, name, description, capacity'),
   listEvents().catch((err) => {
     if (active) setEventsError(err?.message || 'Unable to load events.')
     return []
@@ -146,6 +154,17 @@ export default function AdminPage() {
         setLiveIncidents(incidentResult.data || [])
         setLiveZones(zoneResult.data || [])
         setLiveEvents(eventsData || [])
+        const activeEv = (eventsData || []).find((e) => e.status === 'active') || eventsData?.[0]
+        if (activeEv) {
+          const [metricsRows, diversionRows] = await Promise.all([
+            listLatestZoneMetrics(activeEv.id).catch(() => []),
+            listCrowdDiversions(activeEv.id).catch(() => []),
+          ])
+          if (active) {
+            setZoneMetrics(metricsRows)
+            setCrowdDiversions(diversionRows)
+          }
+        }
         setLiveIncidentError('')
       } catch (error) {
         if (active) setLiveIncidentError(error.message || 'Unable to load live dashboard data.')
@@ -571,7 +590,34 @@ export default function AdminPage() {
         zones={liveZones}
       />
 
-      <CameraIntelligenceSection onCreateIncident={addIncident} />
+      <CrowdDiversionSection
+        events={liveEvents}
+        zones={liveZones}
+        metrics={zoneMetrics}
+        diversions={crowdDiversions}
+        onRefresh={async () => {
+          const activeEv = liveEvents.find((e) => e.status === 'active') || liveEvents[0]
+          if (!activeEv) return
+          const [metricsRows, diversionRows] = await Promise.all([
+            listLatestZoneMetrics(activeEv.id).catch(() => []),
+            listCrowdDiversions(activeEv.id).catch(() => []),
+          ])
+          setZoneMetrics(metricsRows)
+          setCrowdDiversions(diversionRows)
+        }}
+      />
+
+      <CrowdAnalyticsSection
+        activeEvent={liveEvents.find((e) => e.status === 'active') || liveEvents[0] || null}
+        zones={liveZones}
+        metrics={zoneMetrics}
+      />
+
+      <CameraIntelligenceSection
+        onCreateIncident={addIncident}
+        activeEvent={liveEvents.find((e) => e.status === 'active') || liveEvents[0] || null}
+        zones={liveZones}
+      />
     </div>
   )
 }

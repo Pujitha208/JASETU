@@ -17,6 +17,7 @@ import {
   fetchCameraAnalytics,
   uploadCameraVideo,
 } from '../../services/cameraAiService'
+import { ingestCameraCrowdMetric } from '../../services/crowdIntelligenceRepository'
 
 const ZONES = ['Zone A', 'Zone B', 'Zone C', 'Zone D']
 const CAMERA_TYPES = [
@@ -30,7 +31,7 @@ const RISK_BADGE_MAP = {
   CRITICAL: 'OPEN',
 }
 
-export default function CameraIntelligenceSection({ onCreateIncident }) {
+export default function CameraIntelligenceSection({ onCreateIncident, activeEvent = null, zones = [] }) {
   const [cameraType, setCameraType] = useState('CCTV')
   const [zone, setZone] = useState('Zone A')
   const [cameraLabel, setCameraLabel] = useState('')
