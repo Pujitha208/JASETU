@@ -22,16 +22,15 @@ const STATUS_LABELS = {
   RESTRICTED: 'Restricted',
 }
 
-export default function StatusBadge({ status = 'NORMAL', className = '' }) {
+export default function StatusBadge({ status = 'NORMAL', label, className = '' }) {
   const style = STATUS_STYLES[status] || 'bg-slate-800 text-slate-300 border-slate-700'
-  const label = STATUS_LABELS[status] || status
+  const displayLabel = label || STATUS_LABELS[status] || status
 
   return (
     <span
-      title="Prototype status label (simulated)"
       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${style} ${className}`}
     >
-      {label}
+      {displayLabel}
     </span>
   )
 }

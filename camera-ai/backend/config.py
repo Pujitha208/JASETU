@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import Set
 
@@ -11,7 +12,7 @@ MAX_UPLOAD_SIZE_BYTES: int = 100 * 1024 * 1024  # 100 MB
 DEFAULT_FRAME_INTERVAL_SECONDS: float = 1.0
 MAX_FRAMES_PER_VIDEO: int = 60
 DEFAULT_CONFIDENCE_THRESHOLD: float = 0.35
-YOLO_MODEL_NAME: str = "yolov8n.pt"
+YOLO_MODEL_NAME: str = os.getenv("YOLO_MODEL_PATH", str(BASE_DIR / "yolov8n.pt"))
 
 # Prototype crowd risk thresholds (estimated people per frame)
 RISK_WARNING_COUNT: int = 15
@@ -48,6 +49,10 @@ ALLOWED_ZONES = ("Zone A", "Zone B", "Zone C", "Zone D")
 ALLOWED_CAMERA_TYPES = ("CCTV", "DRONE")
 
 CORS_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
+    origin.strip()
+    for origin in os.getenv(
+        "CAMERA_AI_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
 ]

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, LogOut, Menu, User } from 'lucide-react'
+import { LogOut, Menu, User } from 'lucide-react'
 import useAuth from '../../hooks/useAuth'
+import NotificationBell from './NotificationBell'
 
 export default function Header({ title = 'Command Center', onMenuClick }) {
-  const { logout } = useAuth()
+  const { profile, role, logout } = useAuth()
   const navigate = useNavigate()
   const [isLoggingOut, setIsLoggingOut] = useState(false)
 
@@ -35,26 +36,20 @@ export default function Header({ title = 'Command Center', onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
-        <div
-          role="status"
-          aria-label="Notifications unavailable in prototype"
-          title="Notifications unavailable in prototype"
-          className="relative p-2 text-slate-500"
-        >
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-slate-600 rounded-full" />
-        </div>
+        <NotificationBell />
 
-        {/* Profile placeholder */}
+        {/* Profile */}
         <div className="flex items-center gap-2.5 pl-2 sm:pl-3 border-l border-slate-800">
           <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center">
             <User className="w-4 h-4 text-slate-300" />
           </div>
           <div className="hidden sm:block text-left">
             <p className="text-xs font-medium text-slate-200 leading-none">
-              Authenticated account
+              {profile?.full_name || 'Authenticated account'}
             </p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Supabase session</p>
+            <p className="text-[11px] text-slate-400 mt-0.5 capitalize">
+              {role || 'Supabase session'}
+            </p>
           </div>
           <button
             type="button"

@@ -1,22 +1,21 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CalendarClock,
   ClipboardCheck,
   MapPin,
+  RefreshCw,
 } from 'lucide-react'
 import Card from '../components/ui/Card'
 import EmptyState from '../components/ui/EmptyState'
 import StatusBadge from '../components/ui/StatusBadge'
 import VolunteerTaskModal from '../features/volunteer/VolunteerTaskModal'
+import { formatAssignmentTime } from '../features/volunteer/mockVolunteerData'
+import { getSupabaseClient } from '../lib/supabase'
 import {
-  SIMULATED_ASSIGNMENT_DETAILS,
-  SIMULATED_VOLUNTEER,
-  formatAssignmentTime,
-} from '../features/volunteer/mockVolunteerData'
-import useIncidents from '../hooks/useIncidents'
-import { isValidIncidentTransition } from '../lib/incidentLifecycle'
-import { updatePrototypeVolunteerTask } from '../services/prototypeVolunteerService'
+  acknowledgeVolunteerAssignment,
+  updateVolunteerResponse,
+} from '../services/assignmentRepository'
 
 const PRIORITY_STYLES = {
   Critical: 'text-red-400',
@@ -25,155 +24,283 @@ const PRIORITY_STYLES = {
   Low: 'text-slate-400',
 }
 
+const toUiIncidentStatus = (value) => {
+  const status = String(value || '').toLowerCase()
+  if (status === 'responding') return 'RESPONDING'
+  if (status === 'resolved') return 'RESOLVED'
+  if (status === 'assigned' || status === 'acknowledged') return 'ASSIGNED'
+  return 'OPEN'
+}
+
+const toAssignmentStatus = (row) => {
+  const status = String(row.status || '').toLowerCase()
+  // The database constraint allows 'resolved' (not 'completed').
+  // Accept 'completed' too for compatibility with older records.
+  if (status === 'resolved' || status === 'completed') return 'COMPLETED'
+  if (status === 'acknowledged' || row.acknowledged_at) return 'ACKNOWLEDGED'
+  return 'PENDING_ACKNOWLEDGEMENT'
+}
+
+const toTask = (row) => {
+  const incident = row.incidents
+  if (!incident) return null
+
+  const status = toUiIncidentStatus(incident.status)
+  return {
+    id: incident.id,
+    assignmentId: row.id,
+    type: incident.incident_type || incident.title || 'General assistance',
+    title: incident.title || incident.incident_type || 'Incident',
+    category: incident.incident_type || 'General assistance',
+    description: incident.description || '',
+    zone: incident.zone_name || 'Unassigned',
+    location: incident.location || '',
+    locationName: incident.location || '',
+    coordinates:
+      incident.latitude != null && incident.longitude != null
+        ? [Number(incident.longitude), Number(incident.latitude)]
+        : null,
+    priority:
+      ({ critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' })[
+        String(incident.priority || 'medium').toLowerCase()
+      ] || 'Medium',
+    status,
+    assignmentStatus: toAssignmentStatus(row),
+    assignedAt: row.assigned_at || incident.created_at || null,
+    acceptedAt: row.acknowledged_at || null,
+    incidentAcknowledgedAt:
+      ['acknowledged', 'responding'].includes(String(incident.status || '').toLowerCase())
+        ? incident.updated_at || row.acknowledged_at || null
+        : null,
+    instructions: 'Follow on-site safety guidance. Contact the event coordinator if additional support is required.',
+    time: incident.created_at ? new Date(incident.created_at).toLocaleString() : '',
+    createdAt: incident.created_at || null,
+    updatedAt: incident.updated_at || null,
+    responder: 'You',
+    assignmentDbStatus: row.status,
+  }
+}
+
 export default function VolunteerPage() {
-  const { incidents, updateIncident } = useIncidents()
-  const tasks = useMemo(
-    () =>
-      incidents
-        .filter((incident) => incident.status === 'ASSIGNED' || incident.status === 'RESPONDING')
-        .map((incident) => ({
-          ...incident,
-          assignmentStatus: incident.assignmentStatus ||
-            (incident.status === 'ASSIGNED' ? 'PENDING_ACKNOWLEDGEMENT' : 'ACKNOWLEDGED'),
-          assignedAt:
-            incident.assignedAt ||
-            SIMULATED_ASSIGNMENT_DETAILS[incident.id]?.assignedAt ||
-            null,
-          incidentAcknowledgedAt:
-            incident.incidentAcknowledgedAt ||
-            (incident.status === 'RESPONDING'
-              ? incident.assignedAt || SIMULATED_ASSIGNMENT_DETAILS[incident.id]?.assignedAt || 'acknowledged'
-              : null),
-          instructions:
-            SIMULATED_ASSIGNMENT_DETAILS[incident.id]?.instructions ||
-            'Follow on-site guidance and report any relevant updates.',
-        })),
-    [incidents]
-  )
-  const [selectedId, setSelectedId] = useState(null)
+  const client = getSupabaseClient()
+  const [volunteerName, setVolunteerName] = useState('Volunteer')
+  const [tasks, setTasks] = useState([])
   const [statusFilter, setStatusFilter] = useState('ALL')
-  const [isLoading, setIsLoading] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [actionLoading, setActionLoading] = useState(false)
   const [feedback, setFeedback] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [queueNotice, setQueueNotice] = useState('')
   const updateLockRef = useRef(false)
 
+  const loadTasks = useCallback(async () => {
+    if (!client) {
+      setLoadError('Supabase is not configured. Check the VITE_SUPABASE_URL and publishable key in .env.')
+      setIsLoading(false)
+      return
+    }
+
+    setIsLoading(true)
+    setLoadError('')
+
+    try {
+      const { data: authData, error: authError } = await client.auth.getUser()
+      if (authError) throw authError
+      const user = authData?.user
+      if (!user) throw new Error('Please sign in with the volunteer account.')
+
+      const { data: profile, error: profileError } = await client
+        .from('profiles')
+        .select('full_name, role')
+        .eq('id', user.id)
+        .maybeSingle()
+
+      if (profileError) throw profileError
+      if (profile?.role && profile.role !== 'volunteer') {
+        throw new Error('This account is not registered with the volunteer role. Sign in using the volunteer account.')
+      }
+
+      setVolunteerName(profile?.full_name || user.email || 'Volunteer')
+
+      // Fetch assignments first, then incidents separately. This avoids relying on
+      // PostgREST relationship embedding (which can fail when FK metadata differs).
+      const { data: assignmentRows, error: assignmentError } = await client
+        .from('assignments')
+        .select('id, incident_id, volunteer_id, status, assigned_at, acknowledged_at')
+        .eq('volunteer_id', user.id)
+        .order('assigned_at', { ascending: false })
+
+      if (assignmentError) throw assignmentError
+
+      const incidentIds = [...new Set((assignmentRows || []).map((row) => row.incident_id).filter(Boolean))]
+      if (incidentIds.length === 0) {
+        setTasks([])
+        return
+      }
+
+      const [{ data: incidentRows, error: incidentError }, { data: zoneRows }] = await Promise.all([
+        client
+          .from('incidents')
+          .select('id, title, description, incident_type, priority, status, zone_id, location, latitude, longitude, created_at, updated_at')
+          .in('id', incidentIds),
+        client.from('zones').select('id, name'),
+      ])
+
+      if (incidentError) throw incidentError
+
+      const zoneNames = new Map((zoneRows || []).map((z) => [z.id, z.name]))
+      const incidentById = new Map(
+        (incidentRows || []).map((incident) => [
+          incident.id,
+          { ...incident, zone_name: zoneNames.get(incident.zone_id) || null },
+        ])
+      )
+      const missingIncidentCount = incidentIds.filter((id) => !incidentById.has(id)).length
+      if (missingIncidentCount > 0) {
+        console.warn(`${missingIncidentCount} assigned incident(s) were hidden or missing for volunteer ${user.id}.`)
+      }
+      const mapped = (assignmentRows || [])
+        .map((row) => toTask({ ...row, incidents: incidentById.get(row.incident_id) }))
+        .filter(
+          (task) =>
+            task &&
+            task.status !== 'RESOLVED' &&
+            task.assignmentStatus !== 'COMPLETED'
+        )
+
+      setTasks(mapped)
+    } catch (error) {
+      console.error('Failed to load volunteer assignments:', error)
+      setLoadError(error?.message || 'Could not load assigned incidents.')
+      setTasks([])
+    } finally {
+      setIsLoading(false)
+    }
+  }, [client])
+
+  useEffect(() => {
+    loadTasks()
+  }, [loadTasks])
+
+  useEffect(() => {
+    if (!client) return
+
+    let active = true
+    let channel = null
+
+    const subscribeToVolunteerUpdates = async () => {
+      const { data: authData } = await client.auth.getUser()
+      const userId = authData?.user?.id
+      if (!active || !userId) return
+
+      channel = client
+        .channel(`jasetu-volunteer-${userId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'assignments',
+            filter: `volunteer_id=eq.${userId}`,
+          },
+          () => {
+            if (active) loadTasks()
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'incidents',
+          },
+          () => {
+            if (active) loadTasks()
+          }
+        )
+        .subscribe((status) => {
+          if (status === 'CHANNEL_ERROR') {
+            console.warn('Supabase Realtime volunteer channel error')
+          }
+        })
+    }
+
+    subscribeToVolunteerUpdates()
+
+    return () => {
+      active = false
+      if (channel) {
+        client.removeChannel(channel)
+      }
+    }
+  }, [client, loadTasks])
+
   const filteredTasks = useMemo(() => {
-    if (statusFilter === 'PENDING') return tasks.filter((task) => task.status === 'ASSIGNED')
-    if (statusFilter === 'RESPONDING') return tasks.filter((task) => task.status === 'RESPONDING')
+    if (statusFilter === 'PENDING') {
+      return tasks.filter((task) => task.assignmentStatus === 'PENDING_ACKNOWLEDGEMENT')
+    }
+    if (statusFilter === 'RESPONDING') {
+      return tasks.filter((task) => task.status === 'RESPONDING')
+    }
     return tasks
   }, [tasks, statusFilter])
 
+  const [selectedId, setSelectedId] = useState(null)
   const selectedTask = useMemo(
     () => tasks.find((task) => task.id === selectedId) || null,
     [tasks, selectedId]
   )
 
   const counts = useMemo(() => ({
-    assigned: tasks.filter((task) => task.status === 'ASSIGNED' || task.status === 'RESPONDING').length,
-    pending: tasks.filter((task) => task.status === 'ASSIGNED').length,
-    completed: incidents.filter((incident) => incident.status === 'RESOLVED').length,
-    responding: tasks.some((task) => task.status === 'RESPONDING'),
-  }), [incidents, tasks])
+    assigned: tasks.length,
+    pending: tasks.filter((task) => task.assignmentStatus === 'PENDING_ACKNOWLEDGEMENT').length,
+    responding: tasks.filter((task) => task.status === 'RESPONDING').length,
+  }), [tasks])
 
   const closeModal = () => {
-    if (isLoading) return
+    if (actionLoading) return
     setSelectedId(null)
     setFeedback('')
   }
 
-  const applyUpdate = async ({
-    nextStatus,
-    assignmentStatus,
-    successMessage,
-    expectedStatus,
-    expectedAssignmentStatus,
-    expectedIncidentAcknowledged,
-    updates = {},
-  }) => {
-    if (!selectedTask || isLoading || updateLockRef.current) return
-    if (
-      selectedTask.status !== expectedStatus ||
-      selectedTask.assignmentStatus !== expectedAssignmentStatus ||
-      Boolean(selectedTask.incidentAcknowledgedAt) !== expectedIncidentAcknowledged ||
-      !isValidIncidentTransition(selectedTask.status, nextStatus, 'volunteer')
-    ) {
-      setFeedback('This prototype action is not available for the current incident status.')
-      return
-    }
+  const runAction = async (action) => {
+    if (!selectedTask || actionLoading || updateLockRef.current) return
 
     updateLockRef.current = true
-    setIsLoading(true)
+    setActionLoading(true)
     setFeedback('')
+    setQueueNotice('')
 
     try {
-      await updatePrototypeVolunteerTask(selectedTask.id, nextStatus)
-      updateIncident(selectedTask.id, {
-        status: nextStatus,
-        assignmentStatus,
-        ...updates,
-      })
-      if (nextStatus === 'RESOLVED') {
+      if (action === 'accept' || action === 'acknowledge') {
+        await acknowledgeVolunteerAssignment(selectedTask.assignmentId)
+        setFeedback('Assignment acknowledged successfully.')
+      } else if (action === 'start') {
+        await updateVolunteerResponse(selectedTask.assignmentId, 'responding')
+        setFeedback('Incident status updated to Responding.')
+      } else if (action === 'complete') {
+        await updateVolunteerResponse(selectedTask.assignmentId, 'resolved')
         setSelectedId(null)
-        setFeedback('')
-        setQueueNotice(`${selectedTask.id}: ${successMessage} Local prototype state updated only.`)
-      } else {
-        setFeedback(`${successMessage} Local prototype state updated only.`)
+        setQueueNotice(`${selectedTask.id}: incident marked resolved and assignment completed.`)
       }
-    } catch {
-      setFeedback('The prototype update could not be completed. Please try again.')
+
+      await loadTasks()
+    } catch (error) {
+      console.error('Volunteer action failed:', error)
+      setFeedback(error?.message || 'The update could not be saved. Check the volunteer assignment permissions.')
+      await loadTasks()
     } finally {
       updateLockRef.current = false
-      setIsLoading(false)
+      setActionLoading(false)
     }
   }
 
-  const handleAccept = () => {
-    applyUpdate({
-      nextStatus: 'ASSIGNED',
-      assignmentStatus: 'ACKNOWLEDGED',
-      expectedStatus: 'ASSIGNED',
-      expectedAssignmentStatus: 'PENDING_ACKNOWLEDGEMENT',
-      expectedIncidentAcknowledged: false,
-      updates: { acceptedAt: new Date().toISOString() },
-      successMessage: 'Mock assignment accepted.',
-    })
-  }
+  const handleAccept = () => runAction('accept')
+  const handleAcknowledge = () => runAction('acknowledge')
+  const handleStart = () => runAction('start')
+  const handleComplete = () => runAction('complete')
 
-  const handleAcknowledge = () => {
-    applyUpdate({
-      nextStatus: 'ASSIGNED',
-      assignmentStatus: 'ACKNOWLEDGED',
-      expectedStatus: 'ASSIGNED',
-      expectedAssignmentStatus: 'ACKNOWLEDGED',
-      expectedIncidentAcknowledged: false,
-      updates: { incidentAcknowledgedAt: new Date().toISOString() },
-      successMessage: 'Incident acknowledged.',
-    })
-  }
-
-  const handleStart = () => {
-    applyUpdate({
-      nextStatus: 'RESPONDING',
-      assignmentStatus: 'ACKNOWLEDGED',
-      expectedStatus: 'ASSIGNED',
-      expectedAssignmentStatus: 'ACKNOWLEDGED',
-      expectedIncidentAcknowledged: true,
-      successMessage: 'Incident marked as responding.',
-    })
-  }
-
-  const handleComplete = () => {
-    applyUpdate({
-      nextStatus: 'RESOLVED',
-      assignmentStatus: 'COMPLETED',
-      expectedStatus: 'RESPONDING',
-      expectedAssignmentStatus: 'ACKNOWLEDGED',
-      expectedIncidentAcknowledged: true,
-      successMessage: 'Mock task marked completed.',
-    })
-  }
-
-  const availabilityStatus = counts.responding ? 'BUSY' : 'NORMAL'
+  const availabilityStatus = counts.assigned > 0 ? 'BUSY' : 'NORMAL'
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
@@ -182,22 +309,37 @@ export default function VolunteerPage() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                Welcome, {SIMULATED_VOLUNTEER.name}
+                Welcome, {volunteerName}
               </h1>
-              <span className="inline-flex rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-300">
-                Prototype
+              <span className="inline-flex rounded-full border border-teal-500/30 bg-teal-500/15 px-2.5 py-0.5 text-xs font-medium text-teal-300">
+                Volunteer
               </span>
             </div>
-            <p className="mt-1 text-sm text-slate-400">
-              {SIMULATED_VOLUNTEER.team} · Your volunteer overview
-            </p>
+            <p className="mt-1 text-sm text-slate-400">Your assigned incident overview</p>
           </div>
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-200 sm:max-w-sm">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Mock incidents and actions only. Changes stay in this browser and do not dispatch responders or send notifications.</span>
-          </div>
+          <button
+            type="button"
+            onClick={loadTasks}
+            disabled={isLoading}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+            Refresh assignments
+          </button>
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-semibold">Unable to load volunteer assignments</p>
+              <p className="mt-1">{loadError}</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <section aria-label="Volunteer overview">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -207,28 +349,21 @@ export default function VolunteerPage() {
             <StatusBadge status={availabilityStatus} />
           </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <Card>
             <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Assigned incidents</p>
             <p className="mt-2 text-2xl font-bold text-white">{counts.assigned}</p>
-            <p className="mt-1 text-xs text-slate-500">Active mock assignments</p>
+            <p className="mt-1 text-xs text-slate-500">Assignments linked to your account</p>
           </Card>
           <Card>
             <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Pending tasks</p>
             <p className="mt-2 text-2xl font-bold text-white">{counts.pending}</p>
-            <p className="mt-1 text-xs text-slate-500">Assigned, not yet responding</p>
+            <p className="mt-1 text-xs text-slate-500">Waiting for your acceptance</p>
           </Card>
           <Card>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Completed tasks</p>
-            <p className="mt-2 text-2xl font-bold text-white">{counts.completed}</p>
-            <p className="mt-1 text-xs text-slate-500">Completed in this prototype</p>
-          </Card>
-          <Card>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Volunteer status</p>
-            <div className="mt-2"><StatusBadge status={availabilityStatus} /></div>
-            <p className="mt-1 text-xs text-slate-500">
-              {counts.responding ? 'Responding to a mock incident' : 'Available in this simulation'}
-            </p>
+            <p className="text-xs font-medium uppercase tracking-wider text-slate-400">Responding</p>
+            <p className="mt-2 text-2xl font-bold text-white">{counts.responding}</p>
+            <p className="mt-1 text-xs text-slate-500">Incidents currently in progress</p>
           </Card>
         </div>
       </section>
@@ -238,15 +373,13 @@ export default function VolunteerPage() {
           <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-sm font-semibold text-white">Assigned incidents</h2>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Active mock assignments and responding tasks requiring volunteer action
-              </p>
+              <p className="mt-0.5 text-xs text-slate-400">Live assignments saved in Supabase for your signed-in volunteer account</p>
             </div>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter assigned incidents">
               {[
                 { id: 'ALL', label: `All (${tasks.length})` },
                 { id: 'PENDING', label: `Pending (${counts.pending})` },
-                { id: 'RESPONDING', label: `Responding (${tasks.filter((t) => t.status === 'RESPONDING').length})` },
+                { id: 'RESPONDING', label: `Responding (${counts.responding})` },
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -268,40 +401,32 @@ export default function VolunteerPage() {
         bodyClassName="p-0"
       >
         {queueNotice && (
-          <div
-            role="status"
-            className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-300 sm:mx-5"
-          >
-            <span>{queueNotice}</span>
-            <button
-              type="button"
-              onClick={() => setQueueNotice('')}
-              className="shrink-0 rounded px-1.5 py-0.5 text-emerald-200 hover:bg-emerald-500/20"
-              aria-label="Dismiss status message"
-            >
-              Dismiss
-            </button>
+          <div role="status" className="mx-4 mt-4 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-300 sm:mx-5">
+            {queueNotice}
           </div>
         )}
-        {filteredTasks.length === 0 ? (
+
+        {isLoading ? (
+          <div className="p-6 text-sm text-slate-400">Loading assigned incidents…</div>
+        ) : filteredTasks.length === 0 ? (
           <EmptyState
             icon={ClipboardCheck}
             title="No assigned tasks"
-            description="There are no active simulated assignments matching the current filter."
+            description={loadError ? 'Resolve the loading error above and refresh assignments.' : 'No active incidents are currently assigned to this volunteer account.'}
             className="m-5"
           />
         ) : (
           <div className="divide-y divide-slate-800">
             {filteredTasks.map((task) => (
               <button
-                key={task.id}
+                key={task.assignmentId}
                 type="button"
                 onClick={() => {
                   setSelectedId(task.id)
                   setFeedback('')
                 }}
                 className="w-full px-4 py-4 text-left transition-colors hover:bg-slate-800/40 focus:outline-none focus-visible:bg-slate-800/60 sm:px-5"
-                aria-label={`View details for mock incident ${task.id}, ${task.type}`}
+                aria-label={`View assigned incident ${task.id}, ${task.type}`}
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
@@ -315,11 +440,7 @@ export default function VolunteerPage() {
                     <div className="mt-2 grid gap-x-4 gap-y-1 text-xs text-slate-400 sm:grid-cols-2">
                       <span className="flex min-w-0 items-center gap-1.5">
                         <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">
-                          {task.zone
-                            ? `${task.zone} · ${task.locationName || 'Location unavailable'}`
-                            : task.locationName || 'Location unavailable'}
-                        </span>
+                        <span className="truncate">{task.zone} · {task.locationName || 'Location unavailable'}</span>
                       </span>
                       <span className="flex items-center gap-1.5">
                         <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -339,9 +460,9 @@ export default function VolunteerPage() {
       </Card>
 
       <VolunteerTaskModal
-        task={selectedTask}
+        task={selectedTask ? { ...selectedTask, volunteerName } : null}
         isOpen={Boolean(selectedTask)}
-        isLoading={isLoading}
+        isLoading={actionLoading}
         onClose={closeModal}
         onAccept={handleAccept}
         onAcknowledge={handleAcknowledge}

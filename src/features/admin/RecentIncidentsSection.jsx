@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Card from '../../components/ui/Card'
 import Modal from '../../components/ui/Modal'
 import StatusBadge from '../../components/ui/StatusBadge'
+import { getSupabaseClient } from '../../lib/supabase'
 
 const PRIORITY_STYLES = {
   Critical: 'text-red-400 font-semibold',
@@ -10,8 +11,85 @@ const PRIORITY_STYLES = {
   Low: 'text-slate-400',
 }
 
-export default function RecentIncidentsSection({ incidents }) {
+function formatPriority(priority) {
+  if (!priority) return 'Not set'
+  return priority.charAt(0).toUpperCase() + priority.slice(1).toLowerCase()
+}
+
+function formatTime(value) {
+  if (!value) return 'Unknown'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString()
+}
+
+export default function RecentIncidentsSection() {
+  const [incidents, setIncidents] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
+
+  useEffect(() => {
+    let active = true
+
+    const loadRecentIncidents = async () => {
+      const client = getSupabaseClient()
+
+      if (!client) {
+        if (active) {
+          setError('Supabase is not configured.')
+          setLoading(false)
+        }
+        return
+      }
+
+      try {
+        const [incidentResult, zoneResult] = await Promise.all([
+          client
+            .from('incidents')
+            .select('id, incident_type, location, priority, status, description, zone_id, created_at')
+            .order('created_at', { ascending: false })
+            .limit(20),
+          client.from('zones').select('id, name'),
+        ])
+
+        if (incidentResult.error) throw incidentResult.error
+        if (zoneResult.error) throw zoneResult.error
+
+        const zoneNames = new Map(
+          (zoneResult.data || []).map((zone) => [zone.id, zone.name])
+        )
+
+        const rows = (incidentResult.data || []).map((incident) => ({
+          id: incident.id,
+          type: incident.incident_type || 'Other',
+          locationName:
+            incident.location ||
+            zoneNames.get(incident.zone_id) ||
+            'Unspecified',
+          zone: zoneNames.get(incident.zone_id) || 'Unassigned',
+          priority: formatPriority(incident.priority),
+          status: incident.status || 'open',
+          time: formatTime(incident.created_at),
+          description: incident.description || '',
+        }))
+
+        if (active) {
+          setIncidents(rows)
+          setError('')
+        }
+      } catch (loadError) {
+        if (active) setError(loadError.message || 'Unable to load recent incidents.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    loadRecentIncidents()
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   return (
     <Card
@@ -19,10 +97,10 @@ export default function RecentIncidentsSection({ incidents }) {
         <>
           <div>
             <h3 className="text-sm font-semibold text-white">
-              Recent Incidents (Simulated)
+              Recent Incidents
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Prototype incident log — read-only demonstration
+              Latest incident reports from Supabase
             </p>
           </div>
           <span className="text-xs text-slate-400">{incidents.length} items</span>
@@ -30,80 +108,95 @@ export default function RecentIncidentsSection({ incidents }) {
       }
       bodyClassName="p-0"
     >
-      {/* Desktop / Tablet table */}
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-slate-800 text-xs font-medium text-slate-400 uppercase tracking-wider">
-              <th className="py-3 px-5">Incident ID</th>
-              <th className="py-3 px-5">Type</th>
-              <th className="py-3 px-5">Location</th>
-              <th className="py-3 px-5">Priority</th>
-              <th className="py-3 px-5">Status</th>
-              <th className="py-3 px-5 text-right">Time</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800 text-sm">
-            {incidents.map((inc) => (
-              <tr
-                key={inc.id}
-                onClick={() => setSelected(inc)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    setSelected(inc)
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`View recent incident ${inc.id}`}
-                className="hover:bg-slate-800/30 transition-colors cursor-pointer"
-              >
-                <td className="py-3.5 px-5 font-mono text-xs text-slate-300">
-                  {inc.id}
-                </td>
-                <td className="py-3.5 px-5 font-medium text-slate-100">
-                  {inc.type}
-                </td>
-                <td className="py-3.5 px-5 text-slate-300">
-                  {inc.locationName || inc.zone || 'Unspecified'}
-                </td>
-                <td className={`py-3.5 px-5 text-xs ${PRIORITY_STYLES[inc.priority] || 'text-slate-300'}`}>
-                  {inc.priority}
-                </td>
-                <td className="py-3.5 px-5">
-                  <StatusBadge status={inc.status} />
-                </td>
-                <td className="py-3.5 px-5 text-right text-xs text-slate-400">
-                  {inc.time}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {loading ? (
+        <p className="p-5 text-sm text-slate-400">Loading recent incidents...</p>
+      ) : error ? (
+        <p className="p-5 text-sm text-red-400">
+          Recent incidents could not be loaded: {error}
+        </p>
+      ) : incidents.length === 0 ? (
+        <p className="p-5 text-sm text-slate-400">No incidents have been reported.</p>
+      ) : (
+        <>
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-800 text-xs font-medium text-slate-400 uppercase tracking-wider">
+                  <th className="py-3 px-5">Incident ID</th>
+                  <th className="py-3 px-5">Type</th>
+                  <th className="py-3 px-5">Location</th>
+                  <th className="py-3 px-5">Priority</th>
+                  <th className="py-3 px-5">Status</th>
+                  <th className="py-3 px-5 text-right">Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-sm">
+                {incidents.map((incident) => (
+                  <tr
+                    key={incident.id}
+                    onClick={() => setSelected(incident)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        setSelected(incident)
+                      }
+                    }}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`View recent incident ${incident.id}`}
+                    className="hover:bg-slate-800/30 transition-colors cursor-pointer"
+                  >
+                    <td className="py-3.5 px-5 font-mono text-xs text-slate-300">
+                      {incident.id}
+                    </td>
+                    <td className="py-3.5 px-5 font-medium text-slate-100">
+                      {incident.type}
+                    </td>
+                    <td className="py-3.5 px-5 text-slate-300">
+                      {incident.locationName}
+                    </td>
+                    <td className={`py-3.5 px-5 text-xs ${PRIORITY_STYLES[incident.priority] || 'text-slate-300'}`}>
+                      {incident.priority}
+                    </td>
+                    <td className="py-3.5 px-5">
+                      <StatusBadge status={incident.status} />
+                    </td>
+                    <td className="py-3.5 px-5 text-right text-xs text-slate-400">
+                      {incident.time}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-      {/* Mobile card list */}
-      <div className="md:hidden divide-y divide-slate-800">
-        {incidents.map((inc) => (
-          <button
-            key={inc.id}
-            type="button"
-            onClick={() => setSelected(inc)}
-            className="w-full p-4 space-y-2 text-left hover:bg-slate-800/30 transition-colors"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs text-slate-400">{inc.id}</span>
-              <StatusBadge status={inc.status} />
-            </div>
-            <p className="text-sm font-medium text-slate-100">{inc.type}</p>
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>{inc.locationName || inc.zone || 'Unspecified'} • <span className={PRIORITY_STYLES[inc.priority]}>{inc.priority}</span></span>
-              <span>{inc.time}</span>
-            </div>
-          </button>
-        ))}
-      </div>
+          <div className="md:hidden divide-y divide-slate-800">
+            {incidents.map((incident) => (
+              <button
+                key={incident.id}
+                type="button"
+                onClick={() => setSelected(incident)}
+                className="w-full p-4 space-y-2 text-left hover:bg-slate-800/30 transition-colors"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs text-slate-400">{incident.id}</span>
+                  <StatusBadge status={incident.status} />
+                </div>
+                <p className="text-sm font-medium text-slate-100">{incident.type}</p>
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>
+                    {incident.locationName} •{' '}
+                    <span className={PRIORITY_STYLES[incident.priority]}>
+                      {incident.priority}
+                    </span>
+                  </span>
+                  <span>{incident.time}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {selected && (
         <Modal
@@ -113,11 +206,18 @@ export default function RecentIncidentsSection({ incidents }) {
         >
           <div className="space-y-2.5 text-sm">
             <p><strong>Category:</strong> {selected.type}</p>
-            <p><strong>Priority:</strong> <span className={PRIORITY_STYLES[selected.priority]}>{selected.priority}</span></p>
-            <p><strong>Location:</strong> {selected.locationName || selected.zone || 'Unspecified'}</p>
+            <p>
+              <strong>Priority:</strong>{' '}
+              <span className={PRIORITY_STYLES[selected.priority]}>
+                {selected.priority}
+              </span>
+            </p>
+            <p><strong>Location:</strong> {selected.locationName}</p>
             <p><strong>Status:</strong> <StatusBadge status={selected.status} /></p>
-            <p><strong>Reported:</strong> {selected.time || 'Just now'}</p>
-            <p className="pt-1 text-slate-300">{selected.description || 'No description provided.'}</p>
+            <p><strong>Reported:</strong> {selected.time}</p>
+            <p className="pt-1 text-slate-300">
+              {selected.description || 'No description provided.'}
+            </p>
           </div>
         </Modal>
       )}

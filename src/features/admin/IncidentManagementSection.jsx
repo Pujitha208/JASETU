@@ -16,9 +16,10 @@ import {
   validateIncidentSubmission,
 } from '../../lib/incidentValidation';
 import { normalizeIncident } from '../../lib/incidentNormalization';
+import IncidentTimeline from './IncidentTimeline';
 
 
-// Helper mapping between mock status values and user‑facing status labels
+// Helper mapping between mock status values and userâ€‘facing status labels
 const STATUS_LABELS = {
   OPEN: 'Reported',
   ASSIGNED: 'Acknowledged',
@@ -34,7 +35,13 @@ const PRIORITY_STYLES = {
   Low: 'text-slate-400',
 };
 
-export default function IncidentManagementSection({ incidents, responders, onUpdateIncident }) {
+export default function IncidentManagementSection({
+  incidents,
+  responders = [],
+  onUpdateIncident,
+  onAssignVolunteer,
+  volunteerLoadError = '',
+}) {
   const { addIncident } = useIncidents();
   const [filterSeverity, setFilterSeverity] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
@@ -46,7 +53,10 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
   const [selectedId, setSelectedId] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newForm, setNewForm] = useState({ category: '', priority: 'Medium', location: '', description: '' });
+  // Coordinates are stored as [longitude, latitude] for the map/repository.
+  const [gpsCoordinates, setGpsCoordinates] = useState(null);
   const [newErrors, setNewErrors] = useState({});
+  const [createError, setCreateError] = useState('');
   // draftStatus/draftResponder are null when no user edit has been made since
   // opening the modal. The UI falls back to selected.status/selected.responder
   // when they are null, so external context updates are always reflected.
@@ -54,6 +64,7 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
   const [draftResponder, setDraftResponder] = useState(null);
   const [saveConfirmed, setSaveConfirmed] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   const selected = useMemo(
     () => incidents.find((inc) => inc.id === selectedId) || null,
@@ -116,7 +127,9 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
               icon={Plus}
               onClick={() => {
                 setNewForm({ category: '', priority: 'Medium', location: '', description: '' });
+                setGpsCoordinates(null);
                 setNewErrors({});
+                setCreateError('');
                 setIsCreateOpen(true);
               }}
             >
@@ -206,7 +219,7 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
             <input
               id="incident-search"
               type="text"
-              placeholder="Search…"
+              placeholder="Searchâ€¦"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2 sm:w-auto"
@@ -320,7 +333,7 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
             </div>
             <p className="text-sm font-medium text-slate-100">{inc.type}</p>
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>{inc.zone} • <span className={PRIORITY_STYLES[inc.priority]}>{inc.priority}</span></span>
+              <span>{inc.zone} â€¢ <span className={PRIORITY_STYLES[inc.priority]}>{inc.priority}</span></span>
               <span>{inc.time}</span>
             </div>
           </div>
@@ -349,15 +362,7 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
               <strong>Assigned Responder:</strong> {selected.responder || 'Unassigned'}
               {selected.assignmentStatus ? ` (${selected.assignmentStatus.replaceAll('_', ' ')})` : ''}
             </p>
-            <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
-              <p className="text-xs text-slate-500 mb-1.5">Incident Timeline (Prototype)</p>
-              <ul className="space-y-1 text-xs text-slate-300">
-                <li>• Reported: {selected.createdAt ? new Date(selected.createdAt).toLocaleString() : (selected.time || 'Simulated')}</li>
-                {selected.acceptedAt && <li>• Volunteer accepted: {new Date(selected.acceptedAt).toLocaleString()}</li>}
-                {selected.incidentAcknowledgedAt && <li>• Incident acknowledged: {new Date(selected.incidentAcknowledgedAt).toLocaleString()}</li>}
-                <li>• Current status: {STATUS_LABELS[selected.status] || selected.status}</li>
-              </ul>
-            </div>
+            <IncidentTimeline incident={selected} />
             <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
               <p className="text-xs text-slate-500 mb-1">Description</p>
               <p className="text-sm text-slate-200 leading-relaxed">
@@ -392,12 +397,27 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
                   className="rounded bg-slate-800 text-slate-200 text-sm p-1.5"
                 >
                   <option value="">Unassigned</option>
-                  {responders.map((r) => (
-                    <option key={r.label} value={r.label}>{r.label} ({r.count})</option>
-                  ))}
+                  {responders.map((r) => {
+                    const optionValue = r.id || r.label;
+                    const taskCount = Array.isArray(r.assignedIncidentIds) ? r.assignedIncidentIds.length : 0;
+                    const statusText = r.availability === 'NORMAL' ? 'Available' : (r.availability || 'Busy');
+                    const optionLabel = r.name
+                      ? `${r.name} — ${r.zone || 'Unassigned'} (${taskCount} tasks, ${statusText})`
+                      : `${r.label} (${r.count})`;
+                    return (
+                      <option key={optionValue} value={optionValue}>
+                        {optionLabel}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
             </div>
+            {volunteerLoadError && (
+              <p className="text-xs text-amber-400">
+                Volunteer list warning: {volunteerLoadError}
+              </p>
+            )}
             {saveError && (
               <p role="alert" className="text-xs text-red-400 font-medium">
                 {saveError}
@@ -409,12 +429,14 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
               </p>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="secondary" onClick={closeIncidentModal}>
+              <Button variant="secondary" onClick={closeIncidentModal} disabled={isSaving}>
                 Cancel
               </Button>
               <Button
                 variant="primary"
-                onClick={() => {
+                loading={isSaving}
+                disabled={isSaving}
+                onClick={async () => {
                   if (!selected) {
                     setSaveError('This incident is no longer available.');
                     setSaveConfirmed(false);
@@ -426,6 +448,26 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
                     return;
                   }
                   setSaveError('');
+                  setSaveConfirmed(false);
+
+                  if (
+                    onAssignVolunteer &&
+                    selected.status === 'OPEN' &&
+                    effectiveDraftResponder &&
+                    effectiveDraftResponder !== 'Unassigned'
+                  ) {
+                    setIsSaving(true);
+                    try {
+                      await onAssignVolunteer(selected.id, effectiveDraftResponder);
+                      setSaveConfirmed(true);
+                    } catch (error) {
+                      setSaveError(error?.message || 'Unable to assign volunteer.');
+                    } finally {
+                      setIsSaving(false);
+                    }
+                    return;
+                  }
+
                   updateIncident(selected.id, {
                     status: effectiveDraftStatus,
                     responder: effectiveDraftResponder,
@@ -448,31 +490,47 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
       >
         <form
           className="space-y-4"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
+            setCreateError('');
+
             const validation = validateIncidentSubmission(newForm);
             if (!validation.isValid) {
               setNewErrors(validation.errors);
               return;
             }
-            const refId = generateUniquePrototypeReference(incidents);
-            addIncident(
-              normalizeIncident({
-                id: refId,
-                prototypeReference: refId,
-                type: validation.value.category,
-                priority: validation.value.priority,
-                zone: validation.value.location.match(/Zone\s+[A-D]/i)?.[0]?.toUpperCase() || null,
-                locationName: validation.value.location,
-                description: validation.value.description,
-                status: 'OPEN',
-                responder: '',
-                time: 'Just now',
-                assignmentStatus: 'AVAILABLE',
-                createdAt: new Date().toISOString(),
-              })
-            );
-            setIsCreateOpen(false);
+
+            try {
+              const refId = generateUniquePrototypeReference(incidents);
+
+              const incidentData = normalizeIncident({
+                  id: refId,
+                  prototypeReference: refId,
+                  type: validation.value.category,
+                  category: validation.value.category,
+                  priority: validation.value.priority,
+                  zone: validation.value.location.match(/Zone\s+[A-D]/i)?.[0]?.toUpperCase() || null,
+                  locationName: validation.value.location,
+                  description: validation.value.description,
+                  status: 'OPEN',
+                  responder: '',
+                  time: 'Just now',
+                  assignmentStatus: 'AVAILABLE',
+                  createdAt: new Date().toISOString(),
+                });
+
+              // Apply coordinates after normalization so they are preserved even if
+              // normalizeIncident only returns its known display fields.
+              await addIncident({ ...incidentData, coordinates: gpsCoordinates });
+
+              setNewForm({ category: '', priority: 'Medium', location: '', description: '' });
+              setGpsCoordinates(null);
+              setNewErrors({});
+              setIsCreateOpen(false);
+            } catch (error) {
+              console.error('Incident creation failed:', error);
+              setCreateError(error?.message || 'Could not save the incident. Please try again.');
+            }
           }}
           noValidate
         >
@@ -515,12 +573,43 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
             <input
               id="admin-inc-location"
               type="text"
-              placeholder="e.g. Zone A — Main Ghat"
+              placeholder="e.g. Zone A â€” Main Ghat"
               value={newForm.location}
               onChange={(e) => setNewForm((c) => ({ ...c, location: e.target.value }))}
               className="w-full rounded bg-slate-800 text-slate-200 text-sm p-2"
             />
             {newErrors.location && <p className="mt-1 text-xs text-red-400">{newErrors.location}</p>}
+          </div>
+          <div className="space-y-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setCreateError('');
+                if (!navigator.geolocation) {
+                  setCreateError('GPS location is not supported by this browser.');
+                  return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                  ({ coords }) => {
+                    setGpsCoordinates([coords.longitude, coords.latitude]);
+                    setCreateError('');
+                  },
+                  (error) => {
+                    setGpsCoordinates(null);
+                    setCreateError(error.message || 'Could not get GPS location. Allow location permission and try again.');
+                  },
+                  { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+                );
+              }}
+            >
+              {gpsCoordinates ? 'Update GPS Location' : 'Use Current GPS Location'}
+            </Button>
+            {gpsCoordinates ? (
+              <p className="text-xs text-emerald-400">GPS captured: {gpsCoordinates[1].toFixed(5)}, {gpsCoordinates[0].toFixed(5)}</p>
+            ) : (
+              <p className="text-xs text-slate-400">Optional: capture GPS to show this incident on the live map.</p>
+            )}
           </div>
           <div>
             <label htmlFor="admin-inc-description" className="mb-1 block text-xs font-medium text-slate-300">
@@ -536,6 +625,11 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
             />
             {newErrors.description && <p className="mt-1 text-xs text-red-400">{newErrors.description}</p>}
           </div>
+          {createError && (
+            <p role="alert" className="text-xs text-red-400 font-medium">
+              {createError}
+            </p>
+          )}
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setIsCreateOpen(false)}>
               Cancel
@@ -549,3 +643,4 @@ export default function IncidentManagementSection({ incidents, responders, onUpd
     </Card>
   );
 }
+

@@ -29,6 +29,20 @@ export async function getCurrentSession() {
   return data.session
 }
 
+export async function getUserProfile(userId) {
+  const client = getSupabaseClient()
+  if (!client || !userId) return null
+
+  const { data, error } = await client
+    .from('profiles')
+    .select('id, full_name, role')
+    .eq('id', userId)
+    .maybeSingle()
+
+  if (error) throw error
+  return data || null
+}
+
 export async function signOut() {
   const client = getSupabaseClient()
   if (!client) return

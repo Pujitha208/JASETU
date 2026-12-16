@@ -17,6 +17,7 @@ import {
   fetchCameraAnalytics,
   uploadCameraVideo,
 } from '../../services/cameraAiService'
+import { ingestCameraCrowdMetric } from '../../services/crowdIntelligenceRepository'
 
 const ZONES = ['Zone A', 'Zone B', 'Zone C', 'Zone D']
 const CAMERA_TYPES = [
@@ -30,7 +31,7 @@ const RISK_BADGE_MAP = {
   CRITICAL: 'OPEN',
 }
 
-export default function CameraIntelligenceSection({ onCreateIncident }) {
+export default function CameraIntelligenceSection({ onCreateIncident, activeEvent = null, zones = [] }) {
   const [cameraType, setCameraType] = useState('CCTV')
   const [zone, setZone] = useState('Zone A')
   const [cameraLabel, setCameraLabel] = useState('')
@@ -82,11 +83,25 @@ export default function CameraIntelligenceSection({ onCreateIncident }) {
     }
   }
 
-  const handleManualCreateIncident = () => {
-    if (!analysisResult || !onCreateIncident) return
-    const payload = buildCameraIncidentPayload(analysisResult)
-    onCreateIncident(payload)
-    setIncidentCreatedForId(analysisResult.video_id)
+  const handleManualCreateIncident = async () => {
+    if (!analysisResult) return
+    if (typeof onCreateIncident !== 'function') {
+      setErrorMessage('Incident creation is not connected. Please check the AdminPage onCreateIncident prop.')
+      return
+    }
+
+    try {
+      const payload = buildCameraIncidentPayload(analysisResult)
+      await onCreateIncident({
+        id: `CAM-${Date.now()}`,
+        ...payload,
+      })
+      setIncidentCreatedForId(analysisResult.video_id)
+      setStatusMessage('Camera AI incident created successfully.')
+      setErrorMessage('')
+    } catch (err) {
+      setErrorMessage(err?.message || 'Unable to create an incident from this camera analysis.')
+    }
   }
 
   const activeFrame = analysisResult?.frames?.[selectedFrameIdx] || null
@@ -221,6 +236,49 @@ export default function CameraIntelligenceSection({ onCreateIncident }) {
               <Upload className="mr-2 h-4 w-4" aria-hidden="true" />
               {isProcessing ? 'Analyzing Footage...' : 'Upload & Analyze Video'}
             </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isProcessing}
+              onClick={() => {
+                setErrorMessage('')
+                setIncidentCreatedForId(null)
+                setSelectedFrameIdx(0)
+                setAnalysisResult({
+                  video_id: `demo-${Date.now()}`,
+                  camera_type: cameraType,
+                  zone,
+                  camera_label: cameraLabel || `${cameraType} - ${zone} (Fallback Demo)`,
+                  overall_risk: 'CRITICAL',
+                  estimated_avg_count: 34,
+                  estimated_max_count: 42,
+                  movement_summary: { level: 'HIGH' },
+                  zone_density_grid: [
+                    [3, 5, 2],
+                    [6, 8, 4],
+                    [2, 3, 1],
+                  ],
+                  frames: [
+                    {
+                      frame_index: 1,
+                      timestamp_seconds: 1.0,
+                      frame_width: 640,
+                      frame_height: 360,
+                      estimated_count: 34,
+                      detections: [
+                        { x1: 120, y1: 90, x2: 180, y2: 240 },
+                        { x1: 260, y1: 100, x2: 320, y2: 250 },
+                      ],
+                    },
+                  ],
+                  calibration_note:
+                    'Fallback demonstration payload (YOLO model not executed).',
+                })
+                setStatusMessage('Loaded fallback demonstration result (YOLO not executed).')
+              }}
+            >
+              Load Fallback Demo
+            </Button>
             {statusMessage && <span className="text-sm text-slate-700">{statusMessage}</span>}
             {errorMessage && <span className="text-sm font-medium text-rose-700">{errorMessage}</span>}
           </div>
@@ -246,31 +304,46 @@ export default function CameraIntelligenceSection({ onCreateIncident }) {
               />
             </div>
 
-            {analysisResult.overall_risk === 'CRITICAL' && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
+            <div className={`rounded-lg border p-4 flex flex-wrap items-center justify-between gap-3 ${
+              analysisResult.overall_risk === 'CRITICAL'
+                ? 'border-rose-200 bg-rose-50'
+                : analysisResult.overall_risk === 'WARNING'
+                  ? 'border-amber-200 bg-amber-50'
+                  : 'border-indigo-200 bg-indigo-50'
+            }`}>
+              <div className="flex items-start gap-2.5">
+                {analysisResult.overall_risk === 'CRITICAL' && (
                   <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
-                  <div>
-                    <p className="text-sm font-semibold text-rose-900">
-                      Critical Crowd Density Detected ({analysisResult.zone})
-                    </p>
-                    <p className="text-xs text-rose-800">
-                      Suggested action: Review detections and manually create an incident in JASETU.
-                    </p>
-                  </div>
-                </div>
-                {incidentCreatedForId === analysisResult.video_id ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    Incident Created
-                  </span>
-                ) : (
-                  <Button type="button" onClick={handleManualCreateIncident}>
-                    Create Incident
-                  </Button>
                 )}
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    {analysisResult.overall_risk === 'CRITICAL'
+                      ? `Critical Crowd Density Detected (${analysisResult.zone})`
+                      : analysisResult.overall_risk === 'WARNING'
+                        ? `Crowd Warning Detected (${analysisResult.zone})`
+                        : `Camera Analysis Complete (${analysisResult.zone})`}
+                  </p>
+                  <p className="text-xs text-slate-700">
+                    Review the analysis and create an incident if action is required.
+                    Detected risk: {analysisResult.overall_risk}.
+                  </p>
+                </div>
               </div>
-            )}
+              {incidentCreatedForId === analysisResult.video_id ? (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Incident Created
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={handleManualCreateIncident}
+                  disabled={!onCreateIncident}
+                >
+                  Create Incident
+                </Button>
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-lg bg-slate-50 p-3">

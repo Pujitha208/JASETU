@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: jasetu-camera-ai
+    runtime: docker
+    repo: https://github.com/Pujitha208/JASETU.git
+    branch: feature/supabase-backend-integration
+    rootDir: camera-ai/backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8000"

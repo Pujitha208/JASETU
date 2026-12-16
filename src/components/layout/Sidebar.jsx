@@ -12,7 +12,7 @@ const NAV_ITEMS = [
   { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, activeMatch: '/admin' },
   { label: 'Event Map', to: '/admin#map', icon: Map },
   { label: 'Incidents', to: '/admin#incidents', icon: AlertTriangle },
-  { label: 'Volunteers', to: '/volunteer', icon: Users },
+  { label: 'Volunteers', to: '/admin#volunteers', icon: Users },
 ]
 
 export default function Sidebar({ isOpen, onClose }) {

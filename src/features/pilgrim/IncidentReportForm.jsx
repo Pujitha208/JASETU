@@ -4,6 +4,7 @@ import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
 import { submitPrototypeIncident } from '../../services/prototypeIncidentService'
 import useIncidents from '../../hooks/useIncidents'
+import { getSupabaseClient } from '../../lib/supabase'
 import {
   INCIDENT_CATEGORIES,
   validateIncidentSubmission,
@@ -18,6 +19,7 @@ const INITIAL_FORM = {
 
 export default function IncidentReportForm() {
   const { incidents, addIncident } = useIncidents()
+  const isSupabaseConfigured = Boolean(getSupabaseClient())
   const [form, setForm] = useState(INITIAL_FORM)
   const [errors, setErrors] = useState({})
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -63,24 +65,45 @@ export default function IncidentReportForm() {
     setConfirmation(null)
 
     try {
-      const result = await submitPrototypeIncident({
-        category: form.category,
-        description: form.description.trim(),
-        location: form.location.trim(),
-        contact: form.contact.trim() || null,
-      }, incidents)
-      addIncident(result.incident)
-      setConfirmation({
-        reference: result.prototypeReference,
-        category: result.incident.type,
-        location: result.incident.locationName,
-      })
-      setForm(INITIAL_FORM)
+      if (isSupabaseConfigured) {
+        const saved = await addIncident({
+          category: form.category,
+          description: form.description.trim(),
+          location: form.location.trim(),
+          priority: 'Medium',
+        })
+        setConfirmation({
+          reference: saved?.id || 'Submitted',
+          category: saved?.type || form.category,
+          location: saved?.locationName || form.location.trim(),
+          isLive: true,
+        })
+        setForm(INITIAL_FORM)
+      } else {
+        const result = await submitPrototypeIncident({
+          category: form.category,
+          description: form.description.trim(),
+          location: form.location.trim(),
+          contact: form.contact.trim() || null,
+        }, incidents)
+        addIncident(result.incident)
+        setConfirmation({
+          reference: result.prototypeReference,
+          category: result.incident.type,
+          location: result.incident.locationName,
+          isLive: false,
+        })
+        setForm(INITIAL_FORM)
+      }
     } catch (error) {
       if (error?.validationErrors) {
         setErrors(error.validationErrors)
       } else {
-        setErrors({ form: 'The prototype submission could not be completed. Please try again.' })
+        setErrors({
+          form: isSupabaseConfigured
+            ? (error?.message || 'Unable to submit incident report. Please try again.')
+            : 'The prototype submission could not be completed. Please try again.',
+        })
       }
     } finally {
       submissionLockRef.current = false
@@ -106,9 +129,13 @@ export default function IncidentReportForm() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15">
             <CheckCircle2 className="h-6 w-6 text-emerald-400" />
           </div>
-          <h3 className="mt-4 text-base font-semibold text-white">Prototype report recorded locally</h3>
+          <h3 className="mt-4 text-base font-semibold text-white">
+            {confirmation.isLive ? 'Incident report submitted' : 'Prototype report recorded locally'}
+          </h3>
           <p className="mt-2 text-sm leading-6 text-slate-400">
-            No report was sent to emergency services or saved to a database.
+            {confirmation.isLive
+              ? 'Your incident has been saved and queued for coordinator review.'
+              : 'No report was sent to emergency services or saved to a database.'}
           </p>
           <p className="mt-2 text-xs text-slate-300">
             {confirmation.category} • {confirmation.location}
@@ -255,7 +282,9 @@ export default function IncidentReportForm() {
             disabled={isSubmitting}
             className="mt-5 w-full"
           >
-            {isSubmitting ? 'Preparing prototype report…' : 'Submit prototype report'}
+            {isSubmitting
+              ? (isSupabaseConfigured ? 'Submitting incident…' : 'Preparing prototype report…')
+              : (isSupabaseConfigured ? 'Submit incident report' : 'Submit prototype report')}
           </Button>
         </form>
       )}
