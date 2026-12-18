@@ -13,6 +13,7 @@ import StatusBadge from '../components/ui/StatusBadge'
 import { SIMULATED_ZONES } from '../features/admin/mockAdminData'
 import IncidentReportForm from '../features/pilgrim/IncidentReportForm'
 import SafeRouteBanner from '../features/pilgrim/SafeRouteBanner'
+import PilgrimSafetySection from '../features/pilgrim/PilgrimSafetySection'
 import {
   isMetricStale,
   listCrowdDiversions,
@@ -184,6 +185,8 @@ export default function PilgrimPage() {
 
       <div className="mb-6">
         <SafeRouteBanner diversions={liveDiversions} zones={liveZones} loading={loading} />
+
+        <PilgrimSafetySection activeEventId={liveEvent?.id || null} />
 
         {liveZoneDensity.length > 0 && (
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

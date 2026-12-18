@@ -20,6 +20,7 @@ import EventManagementSection from '../features/admin/EventManagementSection'
 import FacilityManagementSection from '../features/admin/FacilityManagementSection'
 import CrowdDiversionSection from '../features/admin/CrowdDiversionSection'
 import CrowdAnalyticsSection from '../features/admin/CrowdAnalyticsSection'
+import MissingPersonAdminSection from '../features/admin/MissingPersonAdminSection'
 import { listRecentIncidentActivity } from '../services/incidentActivityRepository.js'
 import { assignVolunteerToIncident } from '../services/assignmentRepository.js'
 import { listEvents } from '../services/eventRepository.js'
@@ -654,6 +655,8 @@ export default function AdminPage() {
         zones={liveZones}
         metrics={zoneMetrics}
       />
+
+      <MissingPersonAdminSection volunteers={availableVolunteers} />
 
       <CameraIntelligenceSection
         onCreateIncident={addIncident}
