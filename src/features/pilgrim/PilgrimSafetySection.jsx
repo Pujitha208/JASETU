@@ -6,6 +6,8 @@ import {
   buildPilgrimQrPayload,
   registerPilgrim,
   reportMissingPerson,
+  uploadMissingPersonPhoto,
+  validatePhotoFile,
 } from '../../services/pilgrimSafetyRepository'
 
 function QrPassSvg({ value }) {
@@ -59,6 +61,8 @@ export default function PilgrimSafetySection({ activeEventId = null }) {
     identifying_details: '',
     reporter_contact: '',
   })
+  const [photoFile, setPhotoFile] = useState(null)
+  const [photoPreview, setPhotoPreview] = useState('')
 
   const handleRegister = async (e) => {
     e.preventDefault()
@@ -88,8 +92,18 @@ export default function PilgrimSafetySection({ activeEventId = null }) {
     setBusy(true)
     setError('')
     try {
-      const res = await reportMissingPerson({ ...missingForm, event_id: activeEventId })
+      let photoPath = null
+      if (photoFile) {
+        photoPath = await uploadMissingPersonPhoto(photoFile)
+      }
+      const res = await reportMissingPerson({
+        ...missingForm,
+        photo_url: photoPath,
+        event_id: activeEventId,
+      })
       setReportedCase(res)
+      setPhotoFile(null)
+      setPhotoPreview('')
       setMissingForm({
         person_name: '',
         approximate_age: '',
@@ -242,6 +256,36 @@ export default function PilgrimSafetySection({ activeEventId = null }) {
             onChange={(e) => setMissingForm((p) => ({ ...p, clothing_description: e.target.value }))}
             className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 sm:col-span-2"
           />
+          <div className="sm:col-span-2 space-y-2">
+            <label className="block text-[11px] text-slate-400">
+              Optional recent photograph (JPEG, PNG, WebP, max 5 MB — stored privately)
+            </label>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                const f = e.target.files?.[0] || null
+                const check = validatePhotoFile(f)
+                if (!check.isValid) {
+                  setError(check.error)
+                  setPhotoFile(null)
+                  setPhotoPreview('')
+                  return
+                }
+                setError('')
+                setPhotoFile(f)
+                setPhotoPreview(f ? URL.createObjectURL(f) : '')
+              }}
+              className="block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:text-slate-200"
+            />
+            {photoPreview && (
+              <img
+                src={photoPreview}
+                alt="Missing person preview"
+                className="h-20 w-20 rounded-lg object-cover border border-slate-700"
+              />
+            )}
+          </div>
           <div className="sm:col-span-2 flex justify-end">
             <Button type="submit" disabled={busy}>
               {busy ? 'Submitting...' : 'Submit Missing Person Report'}

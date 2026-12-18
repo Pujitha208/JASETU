@@ -7,31 +7,37 @@ import {
   assignMissingPersonVolunteer,
   computePilgrimSafetyStats,
   findPossibleMatches,
+  getSignedMissingPersonPhotoUrl,
   listMissingPersonCases,
   listPilgrims,
+  listVolunteerProfiles,
   verifyMissingPersonMatch,
 } from '../../services/pilgrimSafetyRepository'
 
 export default function MissingPersonAdminSection({ volunteers = [] }) {
   const [pilgrims, setPilgrims] = useState([])
   const [cases, setCases] = useState([])
+  const [fallbackVolunteers, setFallbackVolunteers] = useState([])
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [selectedVolunteerByCase, setSelectedVolunteerByCase] = useState({})
+  const [signedPhotoByCase, setSignedPhotoByCase] = useState({})
 
   const loadData = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const [pRows, cRows] = await Promise.all([
+      const [pRows, cRows, vRows] = await Promise.all([
         listPilgrims(),
         listMissingPersonCases(),
+        listVolunteerProfiles().catch(() => []),
       ])
       setPilgrims(pRows)
       setCases(cRows)
+      setFallbackVolunteers(vRows)
     } catch (err) {
       setError(err?.message || 'Unable to load pilgrim safety records.')
     } finally {
@@ -176,7 +182,7 @@ export default function MissingPersonAdminSection({ volunteers = [] }) {
                       className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100"
                     >
                       <option value="">Select volunteer...</option>
-                      {volunteers.map((v) => (
+                      {(volunteers.length > 0 ? volunteers : fallbackVolunteers).map((v) => (
                         <option key={v.id} value={v.id}>
                           {v.name || v.full_name || v.email || v.id}
                         </option>
@@ -190,7 +196,30 @@ export default function MissingPersonAdminSection({ volunteers = [] }) {
                     >
                       Assign Volunteer
                     </Button>
+                    {c.photo_url && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={async () => {
+                          const url = await getSignedMissingPersonPhotoUrl(c.photo_url)
+                          if (url) {
+                            setSignedPhotoByCase((prev) => ({ ...prev, [c.id]: url }))
+                          } else {
+                            setError('Unable to load protected photo.')
+                          }
+                        }}
+                      >
+                        View Photo
+                      </Button>
+                    )}
                   </div>
+                )}
+                {signedPhotoByCase[c.id] && (
+                  <img
+                    src={signedPhotoByCase[c.id]}
+                    alt={`Case ${c.case_code}`}
+                    className="h-24 w-24 rounded-lg object-cover border border-slate-700"
+                  />
                 )}
                 {topMatch && c.status !== 'Found' && c.status !== 'Closed' && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2">

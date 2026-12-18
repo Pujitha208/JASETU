@@ -165,6 +165,7 @@ export async function reportMissingPerson(payload) {
     p_identifying_details: payload.identifying_details?.trim() || null,
     p_reporter_contact: payload.reporter_contact.trim(),
     p_event_id: payload.event_id || null,
+    p_photo_url: payload.photo_url || null,
   })
   if (error) throw new Error(error.message || 'Unable to submit missing person report.')
   return data
@@ -242,4 +243,57 @@ export async function updateVolunteerMissingPersonCase(caseId, volunteerStatus, 
   })
   if (error) throw new Error(error.message || 'Unable to update case progress.')
   return data
+}
+
+export async function listVolunteerProfiles() {
+  const client = getSupabaseClient()
+  if (!client) return []
+  const { data, error } = await client
+    .from('profiles')
+    .select('id, full_name, email, role')
+    .eq('role', 'volunteer')
+    .order('full_name', { ascending: true })
+  if (error) throw new Error(error.message || 'Unable to load volunteer profiles.')
+  return data || []
+}
+
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
+export function validatePhotoFile(file) {
+  if (!file) return { isValid: true, error: '' }
+  if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
+    return { isValid: false, error: 'Only JPEG, PNG, and WebP images are allowed.' }
+  }
+  if (file.size > MAX_PHOTO_BYTES) {
+    return { isValid: false, error: 'Photograph must be 5 MB or smaller.' }
+  }
+  return { isValid: true, error: '' }
+}
+
+export async function uploadMissingPersonPhoto(file) {
+  const check = validatePhotoFile(file)
+  if (!check.isValid) throw new Error(check.error)
+  if (!file) return null
+  const client = getSupabaseClient()
+  if (!client) throw new Error('Supabase is not configured.')
+
+  const formData = new FormData()
+  formData.append('file', file)
+  const { data, error } = await client.functions.invoke('upload-missing-person-photo', {
+    body: formData,
+  })
+  if (error) throw new Error(error.message || 'Unable to upload photograph.')
+  return data?.path || null
+}
+
+export async function getSignedMissingPersonPhotoUrl(photoPath) {
+  if (!photoPath) return null
+  const client = getSupabaseClient()
+  if (!client) return null
+  const { data, error } = await client.storage
+    .from('missing-person-photos')
+    .createSignedUrl(photoPath, 300)
+  if (error) return null
+  return data?.signedUrl || null
 }
