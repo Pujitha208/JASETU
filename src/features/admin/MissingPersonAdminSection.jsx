@@ -27,8 +27,8 @@ export default function MissingPersonAdminSection({ volunteers = [] }) {
     setError('')
     try {
       const [pRows, cRows] = await Promise.all([
-        listPilgrims().catch(() => []),
-        listMissingPersonCases().catch(() => []),
+        listPilgrims(),
+        listMissingPersonCases(),
       ])
       setPilgrims(pRows)
       setCases(cRows)
