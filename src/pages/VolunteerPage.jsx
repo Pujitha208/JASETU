@@ -10,6 +10,7 @@ import Card from '../components/ui/Card'
 import EmptyState from '../components/ui/EmptyState'
 import StatusBadge from '../components/ui/StatusBadge'
 import VolunteerTaskModal from '../features/volunteer/VolunteerTaskModal'
+import VolunteerMissingPersonSection from '../features/volunteer/VolunteerMissingPersonSection'
 import { formatAssignmentTime } from '../features/volunteer/mockVolunteerData'
 import { getSupabaseClient } from '../lib/supabase'
 import {
@@ -458,6 +459,8 @@ export default function VolunteerPage() {
           </div>
         )}
       </Card>
+
+      <VolunteerMissingPersonSection volunteerId={user?.id} />
 
       <VolunteerTaskModal
         task={selectedTask ? { ...selectedTask, volunteerName } : null}
