@@ -280,10 +280,13 @@ export async function uploadMissingPersonPhoto(file) {
 
   const formData = new FormData()
   formData.append('file', file)
-  const { data, error } = await client.functions.invoke('upload-missing-person-photo', {
+  const { data, error } = await client.functions.invoke('quick-service', {
     body: formData,
   })
-  if (error) throw new Error(error.message || 'Unable to upload photograph.')
+  if (error) {
+    const status = error.context?.status ? ` (HTTP ${error.context.status})` : ''
+    throw new Error(`${error.message || 'Unable to upload photograph.'}${status}`)
+  }
   return data?.path || null
 }
 
