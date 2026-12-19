@@ -257,12 +257,30 @@ export async function listVolunteerProfiles() {
   return data || []
 }
 
-const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+const ALLOWED_PHOTO_EXTS = ['.jpg', '.jpeg', '.png', '.webp']
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
+function resolvePhotoMimeType(file) {
+  const t = String(file?.type || '').toLowerCase()
+  if (t === 'image/jpg') return 'image/jpeg'
+  if (ALLOWED_PHOTO_TYPES.includes(t)) return t
+  const name = String(file?.name || '').toLowerCase()
+  if (name.endsWith('.png')) return 'image/png'
+  if (name.endsWith('.webp')) return 'image/webp'
+  if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg'
+  return ''
+}
 
 export function validatePhotoFile(file) {
   if (!file) return { isValid: true, error: '' }
-  if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
+  const t = String(file.type || '').toLowerCase()
+  const name = String(file.name || '').toLowerCase()
+  const hasAllowedType = ALLOWED_PHOTO_TYPES.includes(t)
+  const hasFallbackExt =
+    (t === '' || t === 'application/octet-stream') &&
+    ALLOWED_PHOTO_EXTS.some((ext) => name.endsWith(ext))
+  if (!hasAllowedType && !hasFallbackExt) {
     return { isValid: false, error: 'Only JPEG, PNG, and WebP images are allowed.' }
   }
   if (file.size > MAX_PHOTO_BYTES) {
@@ -278,8 +296,11 @@ export async function uploadMissingPersonPhoto(file) {
   const client = getSupabaseClient()
   if (!client) throw new Error('Supabase is not configured.')
 
+  const mimeType = resolvePhotoMimeType(file) || 'image/jpeg'
+  const buffer = await file.arrayBuffer()
+  const safeBlob = new Blob([buffer], { type: mimeType })
   const formData = new FormData()
-  formData.append('file', file)
+  formData.append('file', safeBlob, file.name || 'photo.jpg')
   const { data, error } = await client.functions.invoke('quick-service', {
     body: formData,
   })
